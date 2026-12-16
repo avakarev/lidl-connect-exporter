@@ -1,46 +1,45 @@
-// Package metrics implements prometheus metrics
 package metrics
 
 import (
-	"fmt"
+	"context"
+	"errors"
 	"net/http"
-	"os"
 	"time"
 
-	"github.com/rs/zerolog/log"
-
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/rs/zerolog/log"
 )
 
-// DefaultPort is default http port
-const DefaultPort = "9100"
+const shutdownTimeout = 5 * time.Second
 
-// DefaultPath is default metrics route path
-const DefaultPath = "/metrics"
-
-var port string
-var path string
-
-// Serve starts an HTTP server
-func Serve() error {
-	http.Handle(path, promhttp.Handler())
+// Serve exposes the registered metrics at the given path and blocks until ctx is done
+// or the listener fails. On ctx cancellation the server is shut down gracefully.
+func Serve(ctx context.Context, addr, path string) error {
+	mux := http.NewServeMux()
+	mux.Handle(path, promhttp.Handler())
 	server := &http.Server{
+		Addr:         addr,
+		Handler:      mux,
 		ReadTimeout:  2 * time.Second,
 		WriteTimeout: 5 * time.Second,
-		Addr:         fmt.Sprintf(":%s", port),
-	}
-	log.Info().Str("port", port).Str("path", path).Msg("start serving metrics")
-	return server.ListenAndServe()
-}
-
-func init() {
-	port = DefaultPort
-	if p := os.Getenv("HTTP_PORT"); p != "" {
-		port = p
 	}
 
-	path = DefaultPath
-	if p := os.Getenv("METRICS_PATH"); p != "" {
-		path = p
+	errCh := make(chan error, 1)
+	go func() { errCh <- server.ListenAndServe() }()
+	log.Info().Str("addr", addr).Str("path", path).Msg("start serving metrics")
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			return err
+		}
+		if err := <-errCh; !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
 	}
 }
