@@ -1,37 +1,42 @@
 package lidlconnect_test
 
 import (
-	"errors"
 	"testing"
 
-	"github.com/avakarev/go-util/testutil"
+	"github.com/stretchr/testify/require"
 
 	"github.com/avakarev/lidl-connect-exporter/internal/lidlconnect"
 )
 
 func TestParseAccount(t *testing.T) {
+	const badFormat = "bad format: expected name=usr:pwd"
+
 	cases := []struct {
-		str string
-		acc *lidlconnect.Account
-		err error
+		name    string
+		input   string
+		want    *lidlconnect.Account
+		wantErr string
 	}{
-		{str: "", acc: nil, err: errors.New("bad format: expected name=usr:pwd")},
-		{str: "foobar", acc: nil, err: errors.New("bad format: expected name=usr:pwd")},
-		{str: "usr:pwd", acc: nil, err: errors.New("bad format: expected name=usr:pwd")},
-		{str: "alias=", acc: nil, err: errors.New("bad format: expected name=usr:pwd")},
-		{str: "alias=usr:pwd", acc: &lidlconnect.Account{Name: "alias", Username: "usr", Password: "pwd"}, err: nil},
+		{name: "empty", input: "", wantErr: badFormat},
+		{name: "no separators", input: "foobar", wantErr: badFormat},
+		{name: "missing name", input: "usr:pwd", wantErr: badFormat},
+		{name: "missing credentials", input: "alias=", wantErr: badFormat},
+		{
+			name:  "valid",
+			input: "alias=usr:pwd",
+			want:  &lidlconnect.Account{Name: "alias", Username: "usr", Password: "pwd"},
+		},
 	}
-	for _, tcase := range cases {
-		acc, err := lidlconnect.ParseAccount(tcase.str)
-		if tcase.err != nil {
-			testutil.MustErr(tcase.err, err, t)
-		} else {
-			testutil.MustNoErr(err, t)
-		}
-		if tcase.acc != nil {
-			testutil.Diff(*tcase.acc, *acc, t)
-		} else {
-			testutil.Diff(true, acc == nil, t)
-		}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			acc, err := lidlconnect.ParseAccount(tc.input)
+			if tc.wantErr != "" {
+				require.EqualError(t, err, tc.wantErr)
+				require.Nil(t, acc)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.want, acc)
+		})
 	}
 }

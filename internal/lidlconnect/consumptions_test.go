@@ -4,27 +4,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/avakarev/go-util/testutil"
 	"github.com/avakarev/go-util/timeutil"
-	"github.com/jarcoal/httpmock"
+	"github.com/stretchr/testify/require"
 
 	"github.com/avakarev/lidl-connect-exporter/internal/lidlconnect"
 )
 
 func TestGetConsumptions(t *testing.T) {
-	httpmock.Activate()
-	defer httpmock.DeactivateAndReset()
+	consumptions, err := newMockedClient(t, "consumptions.json").GetConsumptions()
+	require.NoError(t, err)
 
-	httpmock.RegisterResponder("POST", "https://api.test.host/api/graphql",
-		httpmock.NewStringResponder(200, string(testutil.FixtureBytes(t, "./test/fixtures/consumptions.json"))))
-
-	acc := &lidlconnect.Account{Username: "usr", Password: "pwd", Name: "test"}
-	consumptions, err := lidlconnect.NewClient(acc, "api.test.host").GetConsumptions()
-	if err != nil {
-		t.Errorf("Failed to get consumptions: %s", err.Error())
-	}
-
-	testutil.Diff([]lidlconnect.ConsumptionsForUnit{{
+	require.Equal(t, []lidlconnect.ConsumptionsForUnit{{
 		Consumed:       1.05,
 		Unit:           "GB",
 		FormattedUnit:  "GB",
@@ -61,27 +51,19 @@ func TestGetConsumptions(t *testing.T) {
 				Max:            750,
 			}},
 		}},
-	}}, consumptions, t)
+	}}, consumptions)
 }
 
-func TestConsumptionsForUnitExpiresInSecondsFrom(t *testing.T) {
-	httpmock.Activate()
-	defer httpmock.DeactivateAndReset()
+func TestConsumptionsForUnitExpiresIn(t *testing.T) {
+	consumptions, err := newMockedClient(t, "consumptions.json").GetConsumptions()
+	require.NoError(t, err)
+	require.Len(t, consumptions, 1)
 
-	httpmock.RegisterResponder("POST", "https://api.test.host/api/graphql",
-		httpmock.NewStringResponder(200, string(testutil.FixtureBytes(t, "./test/fixtures/consumptions.json"))))
+	before, err := time.ParseInLocation(time.RFC3339, "2022-09-15T01:22:21+02:00", timeutil.Location)
+	require.NoError(t, err)
+	require.Equal(t, 1250931*time.Second, consumptions[0].ExpiresIn(before))
 
-	acc := &lidlconnect.Account{Username: "usr", Password: "pwd", Name: "test"}
-	consumptions, err := lidlconnect.NewClient(acc, "api.test.host").GetConsumptions()
-	if err != nil {
-		t.Errorf("Failed to get consumptions: %s", err.Error())
-	}
-
-	testutil.Diff(1, len(consumptions), t)
-
-	correctTime, _ := time.ParseInLocation(time.RFC3339, "2022-09-15T01:22:21+02:00", timeutil.Location)
-	testutil.Diff(1250931.0, consumptions[0].ExpiresIn(correctTime).Seconds(), t)
-
-	wrongTime, _ := time.ParseInLocation(time.RFC3339, "2022-09-29T12:51:13+02:00", timeutil.Location)
-	testutil.Diff(0.0, consumptions[0].ExpiresIn(wrongTime).Seconds(), t)
+	after, err := time.ParseInLocation(time.RFC3339, "2022-09-29T12:51:13+02:00", timeutil.Location)
+	require.NoError(t, err)
+	require.Equal(t, time.Duration(0), consumptions[0].ExpiresIn(after))
 }
