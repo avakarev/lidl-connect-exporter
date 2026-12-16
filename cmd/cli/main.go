@@ -22,19 +22,19 @@ func main() {
 
 	balance, err := client.GetBalanceInfo()
 	if err != nil {
-		log.Error().Err(err).Send()
+		log.Fatal().Err(err).Msg("get balance")
 	}
 	log.Info().Interface("balance", balance).Send()
 
 	tariff, err := client.GetBookedTariff()
 	if err != nil {
-		log.Error().Err(err).Send()
+		log.Fatal().Err(err).Msg("get tariff")
 	}
 	log.Info().Interface("tariff", tariff).Send()
 
 	consumptions, err := client.GetConsumptions()
 	if err != nil {
-		log.Error().Err(err).Send()
+		log.Fatal().Err(err).Msg("get consumptions")
 	}
 	log.Info().Interface("consumptions", consumptions).Send()
 }
