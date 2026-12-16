@@ -2,6 +2,7 @@
 package exporter
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -27,32 +28,24 @@ type job struct {
 	run      func() error
 }
 
+// poll returns a job body which fetches a value and, on success, records it.
+// On error nothing is recorded, so the gauges keep their last values.
+func poll[T any](fetch func() (T, error), record func(T)) func() error {
+	return func() error {
+		v, err := fetch()
+		if err != nil {
+			return err
+		}
+		record(v)
+		return nil
+	}
+}
+
 func jobs(client *lidlconnect.Client, recorder *metrics.Recorder) []job {
 	return []job{
-		{"consumptions", consumptionsInterval, func() error {
-			v, err := client.GetConsumptions()
-			if err != nil {
-				return err
-			}
-			recorder.MeterConsumptions(v)
-			return nil
-		}},
-		{"balance", balanceInterval, func() error {
-			v, err := client.GetBalanceInfo()
-			if err != nil {
-				return err
-			}
-			recorder.MeterBalance(v)
-			return nil
-		}},
-		{"tariff", tariffInterval, func() error {
-			v, err := client.GetBookedTariff()
-			if err != nil {
-				return err
-			}
-			recorder.MeterBookedTariff(v)
-			return nil
-		}},
+		{"consumptions", consumptionsInterval, poll(client.GetConsumptions, recorder.MeterConsumptions)},
+		{"balance", balanceInterval, poll(client.GetBalanceInfo, recorder.MeterBalance)},
+		{"tariff", tariffInterval, poll(client.GetBookedTariff, recorder.MeterBookedTariff)},
 	}
 }
 
@@ -71,7 +64,8 @@ func NewScheduler(client *lidlconnect.Client, recorder *metrics.Recorder) (gocro
 			}
 		})
 		if _, err := scheduler.NewJob(gocron.DurationJob(j.interval), task, gocron.WithStartAt(gocron.WithStartImmediately())); err != nil {
-			return nil, fmt.Errorf("schedule %s job: %w", j.name, err)
+			err = fmt.Errorf("schedule %s job: %w", j.name, err)
+			return nil, errors.Join(err, scheduler.Shutdown())
 		}
 	}
 	scheduler.Start()
