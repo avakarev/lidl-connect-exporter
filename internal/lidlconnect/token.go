@@ -40,7 +40,7 @@ func (c *Client) fetchToken() (*tokenResponse, error) {
 	}
 
 	var resp tokenResponse
-	status, err := c.base.PostJSON(tokenPath, req, &resp)
+	status, err := c.post(tokenPath, req, &resp)
 	if err != nil {
 		return nil, err
 	}
