@@ -1,13 +1,19 @@
 package lidlconnect
 
 import (
-	"time"
+	"fmt"
+	"net/http"
 
 	"github.com/avakarev/go-util/httputil"
 )
 
-// TokenClaim represents client credentials
-type TokenClaim struct {
+const (
+	tokenPath   = "/api/token"
+	graphqlPath = "/api/graphql"
+)
+
+// tokenRequest represents client credentials sent to the token endpoint
+type tokenRequest struct {
 	ClientID     string `json:"client_id"`
 	ClientSecret string `json:"client_secret"` // #nosec G117
 	GrantType    string `json:"grant_type"`
@@ -15,26 +21,17 @@ type TokenClaim struct {
 	Username     string `json:"username"`
 }
 
-// Token represents api auth token response
-type Token struct {
-	Type         string    `json:"token_type"`
-	ExpiresIn    int       `json:"expires_in"`
-	AccessToken  string    `json:"access_token"`  // #nosec G117
-	RefreshToken string    `json:"refresh_token"` // #nosec G117
-	RequestedAt  time.Time `json:"-"`
+// tokenResponse represents api auth token response
+type tokenResponse struct {
+	AccessToken string `json:"access_token"` // #nosec G117
 }
 
-// Expired checks whether token is expired
-func (t *Token) Expired() bool {
-	return time.Since(t.RequestedAt).Seconds() >= float64(t.ExpiresIn)
-}
-
-// GetToken return access token for the given credentials
-func (c *Client) GetToken() (*Token, error) {
+// fetchToken requests an access token for the client's account
+func (c *Client) fetchToken() (*tokenResponse, error) {
 	if err := c.Account.Validate(); err != nil {
 		return nil, err
 	}
-	claim := &TokenClaim{
+	req := &tokenRequest{
 		ClientID:     "lidl",
 		ClientSecret: "lidl",
 		GrantType:    "password",
@@ -42,15 +39,13 @@ func (c *Client) GetToken() (*Token, error) {
 		Password:     c.Account.Password,
 	}
 
-	var resp Token
-	status, err := c.base.PostJSON("/api/token", claim, &resp)
+	var resp tokenResponse
+	status, err := c.base.PostJSON(tokenPath, req, &resp)
 	if err != nil {
 		return nil, err
 	}
-	if err := httputil.ExpectStatus(200, status); err != nil {
-		return nil, err
+	if err := httputil.ExpectStatus(http.StatusOK, status); err != nil {
+		return nil, fmt.Errorf("fetch token: %w", err)
 	}
-
-	resp.RequestedAt = time.Now()
 	return &resp, nil
 }

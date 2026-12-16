@@ -3,7 +3,8 @@ package lidlconnect
 import (
 	"fmt"
 	"net/http"
-	"os"
+	"sync"
+	"time"
 
 	"github.com/avakarev/go-util/httputil"
 )
@@ -11,51 +12,23 @@ import (
 // DefaultAPIHost is lidl-connect api host
 const DefaultAPIHost = "api.lidl-connect.de"
 
+// requestTimeout bounds every api call, so a stalled connection cannot block a scheduled job forever
+const requestTimeout = 30 * time.Second
+
 // Client implements api client
+//
+// It is safe for concurrent use: requests are serialized, which also keeps the load on the upstream api low.
 type Client struct {
-	base        httputil.Client
-	Account     *Account
-	AccessToken string // #nosec G117
+	mu      sync.Mutex // guards base.Header, which is mutated on login
+	base    httputil.Client
+	Account *Account
 }
 
-func (c *Client) login() error {
-	t, err := c.GetToken()
-	if err != nil {
-		return err
-	}
-	c.base.Header.Set("Authorization", fmt.Sprintf("Bearer %s", t.AccessToken))
-	return nil
-}
-
-func (c *Client) graphql(payload any, destPtr any) error {
-	status, err := c.base.PostJSON("/api/graphql", payload, destPtr)
-	if err != nil {
-		return err
-	}
-	if status == http.StatusUnauthorized {
-		if err := c.login(); err != nil {
-			return err
-		}
-		// re-try graphql request
-		status, err = c.base.PostJSON("/api/graphql", payload, destPtr)
-		if err != nil {
-			return err
-		}
-	}
-	return httputil.ExpectStatus(200, status)
-}
-
-// NewClient returns new client value with given credentials
-// Host is optional arg, when not provided, DefaultAPIHost is used
-func NewClient(acc *Account, opts ...string) *Client {
-	host := DefaultAPIHost
-	if len(opts) > 0 && opts[0] != "" {
-		host = opts[0]
-	}
-	if host == DefaultAPIHost {
-		if h := os.Getenv("LIDL_CONNECT_HOST"); h != "" {
-			host = h
-		}
+// NewClient returns new client value with given credentials.
+// An empty host selects DefaultAPIHost.
+func NewClient(acc *Account, host string) *Client {
+	if host == "" {
+		host = DefaultAPIHost
 	}
 	return &Client{
 		base: httputil.Client{
@@ -63,7 +36,40 @@ func NewClient(acc *Account, opts ...string) *Client {
 			Header: http.Header{
 				"Content-Type": []string{"application/json"},
 			},
+			Timeout: requestTimeout,
 		},
 		Account: acc,
 	}
+}
+
+// login fetches a fresh token and stores it in the auth header.
+// Callers must hold c.mu.
+func (c *Client) login() error {
+	t, err := c.fetchToken()
+	if err != nil {
+		return err
+	}
+	c.base.Header.Set("Authorization", "Bearer "+t.AccessToken)
+	return nil
+}
+
+// graphql posts the payload and decodes the response into destPtr.
+// On 401 it logs in and retries once.
+func (c *Client) graphql(payload any, destPtr any) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	status, err := c.base.PostJSON(graphqlPath, payload, destPtr)
+	if err != nil {
+		return err
+	}
+	if status == http.StatusUnauthorized {
+		if err := c.login(); err != nil {
+			return fmt.Errorf("login: %w", err)
+		}
+		if status, err = c.base.PostJSON(graphqlPath, payload, destPtr); err != nil {
+			return err
+		}
+	}
+	return httputil.ExpectStatus(http.StatusOK, status)
 }

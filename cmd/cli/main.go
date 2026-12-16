@@ -18,7 +18,7 @@ func main() {
 		Username: envutil.MustStr("LIDL_CONNECT_USERNAME"),
 		Password: envutil.MustStr("LIDL_CONNECT_PASSWORD"),
 		Name:     "default",
-	})
+	}, envutil.StrDef("LIDL_CONNECT_HOST", lidlconnect.DefaultAPIHost))
 
 	balance, err := client.GetBalanceInfo()
 	if err != nil {
