@@ -1,3 +1,4 @@
+// Package lidlconnect is a client for the (unofficial) LIDL Connect customer API
 package lidlconnect
 
 import (
@@ -60,36 +61,4 @@ func (c *Client) post(path string, payload, destPtr any) (int, error) {
 		return resp.StatusCode, fmt.Errorf("decode %s response: %w", path, err)
 	}
 	return resp.StatusCode, nil
-}
-
-// login fetches a fresh token and stores it in the auth header.
-// Callers must hold c.mu.
-func (c *Client) login() error {
-	t, err := c.fetchToken()
-	if err != nil {
-		return err
-	}
-	c.base.Header.Set("Authorization", "Bearer "+t.AccessToken)
-	return nil
-}
-
-// graphql posts the payload and decodes the response into destPtr.
-// On 401 it logs in and retries once.
-func (c *Client) graphql(payload any, destPtr any) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	status, err := c.post(graphqlPath, payload, destPtr)
-	if err != nil {
-		return err
-	}
-	if status == http.StatusUnauthorized {
-		if err := c.login(); err != nil {
-			return fmt.Errorf("login: %w", err)
-		}
-		if status, err = c.post(graphqlPath, payload, destPtr); err != nil {
-			return err
-		}
-	}
-	return httputil.ExpectStatus(http.StatusOK, status)
 }

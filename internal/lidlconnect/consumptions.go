@@ -1,6 +1,7 @@
 package lidlconnect
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/avakarev/go-util/timeutil"
@@ -36,29 +37,30 @@ func (c ConsumptionsForUnit) ExpiresIn(t time.Time) time.Duration {
 	return expiresAt.Sub(t)
 }
 
-// Consumptions represents current consumptions
-type Consumptions struct {
-	ConsumptionsForUnit []ConsumptionsForUnit `json:"consumptionsForUnit"`
+// consumptionsData is the data field of the consumptions query response
+type consumptionsData struct {
+	Consumptions struct {
+		ConsumptionsForUnit []ConsumptionsForUnit `json:"consumptionsForUnit"`
+	} `json:"consumptions"`
 }
 
-// ConsumptionsData is Consumptions envelope
-type ConsumptionsData struct {
-	Consumptions Consumptions `json:"consumptions"`
-}
-
-// ConsumptionsResponse represents response of `consumptions` query
-type ConsumptionsResponse struct {
-	Data ConsumptionsData `json:"data"`
-}
-
-// GetConsumptions returns current consumptions
-func (c *Client) GetConsumptions() ([]ConsumptionsForUnit, error) {
-	q := map[string]any{
-		"operationName": "consumptions",
-		"query": `query
-			consumptions {
-				consumptions {
-					consumptionsForUnit {
+const consumptionsQuery = `query
+	consumptions {
+		consumptions {
+			consumptionsForUnit {
+				consumed
+				unit
+				formattedUnit
+				type
+				description
+				expirationDate
+				left
+				max
+				tariffOrOptions {
+					name
+					id
+					type
+					consumptions {
 						consumed
 						unit
 						formattedUnit
@@ -67,29 +69,17 @@ func (c *Client) GetConsumptions() ([]ConsumptionsForUnit, error) {
 						expirationDate
 						left
 						max
-						tariffOrOptions {
-							name
-							id
-							type
-							consumptions {
-								consumed
-								unit
-								formattedUnit
-								type
-								description
-								expirationDate
-								left
-								max
-							}
-						}
 					}
 				}
-			}`,
-		"variables": "{}",
+			}
+		}
+	}`
+
+// GetConsumptions returns current consumptions
+func (c *Client) GetConsumptions() ([]ConsumptionsForUnit, error) {
+	data, err := query[consumptionsData](c, "consumptions", consumptionsQuery)
+	if err != nil {
+		return nil, fmt.Errorf("get consumptions: %w", err)
 	}
-	var resp ConsumptionsResponse
-	if err := c.graphql(q, &resp); err != nil {
-		return nil, err
-	}
-	return resp.Data.Consumptions.ConsumptionsForUnit, nil
+	return data.Consumptions.ConsumptionsForUnit, nil
 }

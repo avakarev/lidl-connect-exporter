@@ -39,5 +39,5 @@ func TestLoginFailure(t *testing.T) {
 		httpmock.NewStringResponder(http.StatusBadRequest, "<html>bad credentials</html>"))
 
 	_, err := newTestClient().GetBalanceInfo()
-	require.EqualError(t, err, "login: fetch token: expected 200 http response status code, but got 400")
+	require.EqualError(t, err, "get balance info: login: fetch token: expected 200 http response status code, but got 400")
 }
