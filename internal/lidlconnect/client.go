@@ -21,9 +21,9 @@ const requestTimeout = 30 * time.Second
 //
 // It is safe for concurrent use: requests are serialized, which also keeps the load on the upstream api low.
 type Client struct {
-	mu      sync.Mutex // guards base.Header, which is mutated on login
+	mu      sync.Mutex // serializes requests and guards base.Header, which is mutated on login
 	base    httputil.Client
-	Account *Account
+	account *Account
 }
 
 // NewClient returns new client value with given credentials.
@@ -40,7 +40,7 @@ func NewClient(acc *Account, host string) *Client {
 			},
 			Timeout: requestTimeout,
 		},
-		Account: acc,
+		account: acc,
 	}
 }
 
