@@ -41,5 +41,8 @@ func (c *Client) GetBookedTariff() (*BookedTariff, error) {
 		"variables": "{}",
 	}
 	var resp TariffsResponse
-	return &resp.Data.Tariffs.BookedTariff, c.graphql(q, &resp)
+	if err := c.graphql(q, &resp); err != nil {
+		return nil, err
+	}
+	return &resp.Data.Tariffs.BookedTariff, nil
 }

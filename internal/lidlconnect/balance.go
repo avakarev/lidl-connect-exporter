@@ -29,5 +29,8 @@ func (c *Client) GetBalanceInfo() (*BalanceInfo, error) {
 		"variables": "{}",
 	}
 	var resp BalanceInfoResponse
-	return &resp.Data, c.graphql(q, &resp)
+	if err := c.graphql(q, &resp); err != nil {
+		return nil, err
+	}
+	return &resp.Data, nil
 }
