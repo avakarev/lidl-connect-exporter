@@ -1,6 +1,7 @@
 package lidlconnect
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"sync"
@@ -42,6 +43,25 @@ func NewClient(acc *Account, host string) *Client {
 	}
 }
 
+// post sends payload as JSON and returns the response status.
+// The body is decoded into destPtr only on 200 OK: error responses are often not JSON,
+// and decoding them would hide the status behind a decode error.
+func (c *Client) post(path string, payload, destPtr any) (int, error) {
+	resp, err := c.base.Req(http.MethodPost, path, payload)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusOK {
+		return resp.StatusCode, nil
+	}
+	if err := json.NewDecoder(resp.Body).Decode(destPtr); err != nil {
+		return resp.StatusCode, fmt.Errorf("decode %s response: %w", path, err)
+	}
+	return resp.StatusCode, nil
+}
+
 // login fetches a fresh token and stores it in the auth header.
 // Callers must hold c.mu.
 func (c *Client) login() error {
@@ -59,7 +79,7 @@ func (c *Client) graphql(payload any, destPtr any) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	status, err := c.base.PostJSON(graphqlPath, payload, destPtr)
+	status, err := c.post(graphqlPath, payload, destPtr)
 	if err != nil {
 		return err
 	}
@@ -67,7 +87,7 @@ func (c *Client) graphql(payload any, destPtr any) error {
 		if err := c.login(); err != nil {
 			return fmt.Errorf("login: %w", err)
 		}
-		if status, err = c.base.PostJSON(graphqlPath, payload, destPtr); err != nil {
+		if status, err = c.post(graphqlPath, payload, destPtr); err != nil {
 			return err
 		}
 	}

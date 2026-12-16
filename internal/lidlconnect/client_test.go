@@ -1,0 +1,43 @@
+package lidlconnect_test
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/jarcoal/httpmock"
+	"github.com/stretchr/testify/require"
+)
+
+func TestLoginOnUnauthorized(t *testing.T) {
+	activateHTTPMock(t)
+	// Unauthenticated requests get a 401 with a non-JSON body; with a token they succeed.
+	httpmock.RegisterResponder(http.MethodPost, graphqlURL,
+		httpmock.NewStringResponder(http.StatusUnauthorized, "Unauthorized"))
+	httpmock.RegisterMatcherResponder(http.MethodPost, graphqlURL,
+		httpmock.HeaderIs("Authorization", "Bearer secret-token"),
+		httpmock.NewBytesResponder(http.StatusOK, readFixture(t, "balance_info.json")))
+	httpmock.RegisterResponder(http.MethodPost, tokenURL,
+		httpmock.NewStringResponder(http.StatusOK, `{"access_token":"secret-token"}`))
+
+	client := newTestClient()
+
+	balance, err := client.GetBalanceInfo()
+	require.NoError(t, err)
+	require.Equal(t, int64(701), balance.CurrentCustomer.Balance)
+
+	// The token is reused: the second call doesn't log in again.
+	_, err = client.GetBalanceInfo()
+	require.NoError(t, err)
+	require.Equal(t, 1, httpmock.GetCallCountInfo()["POST "+tokenURL])
+}
+
+func TestLoginFailure(t *testing.T) {
+	activateHTTPMock(t)
+	httpmock.RegisterResponder(http.MethodPost, graphqlURL,
+		httpmock.NewStringResponder(http.StatusUnauthorized, ""))
+	httpmock.RegisterResponder(http.MethodPost, tokenURL,
+		httpmock.NewStringResponder(http.StatusBadRequest, "<html>bad credentials</html>"))
+
+	_, err := newTestClient().GetBalanceInfo()
+	require.EqualError(t, err, "login: fetch token: expected 200 http response status code, but got 400")
+}
