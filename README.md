@@ -71,7 +71,7 @@ lidl_connect_balance 7.01
 
 | Name                              | Type             | Labels         | Description                 |
 | --------------------------------- | ---------------- | -------------- | --------------------------- |
-| booked_tariff_fee                 | gauge            | [name]         | Booked tariff fee           |
+| lidl_connect_booked_tariff_fee    | gauge            | [name]         | Booked tariff fee           |
 
 Example:
 

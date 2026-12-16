@@ -2,45 +2,24 @@
 package main
 
 import (
-	"time"
+	"context"
+	"os/signal"
+	"syscall"
 
 	"github.com/avakarev/go-util/buildmeta"
 	"github.com/avakarev/go-util/envutil"
-	"github.com/avakarev/go-util/timeutil"
 	"github.com/avakarev/go-util/zerologutil"
-	"github.com/go-co-op/gocron/v2"
 	"github.com/rs/zerolog/log"
 
+	"github.com/avakarev/lidl-connect-exporter/internal/exporter"
 	"github.com/avakarev/lidl-connect-exporter/internal/lidlconnect"
 	"github.com/avakarev/lidl-connect-exporter/internal/metrics"
 )
 
-func meterConsumptions(client *lidlconnect.Client) {
-	consumptions, err := client.GetConsumptions()
-	if err != nil {
-		log.Error().Err(err).Send()
-		return
-	}
-	metrics.MeterConsumption(consumptions)
-}
-
-func meterBalance(client *lidlconnect.Client) {
-	balance, err := client.GetBalanceInfo()
-	if err != nil {
-		log.Error().Err(err).Send()
-		return
-	}
-	metrics.MeterBalance(balance)
-}
-
-func meterTariff(client *lidlconnect.Client) {
-	tariff, err := client.GetBookedTariff()
-	if err != nil {
-		log.Error().Err(err).Send()
-		return
-	}
-	metrics.MeterBookedTariff(tariff)
-}
+const (
+	defaultHTTPPort    = "9100"
+	defaultMetricsPath = "/metrics"
+)
 
 func main() {
 	zerologutil.MustInit()
@@ -50,24 +29,23 @@ func main() {
 		Username: envutil.MustStr("LIDL_CONNECT_USERNAME"),
 		Password: envutil.MustStr("LIDL_CONNECT_PASSWORD"),
 		Name:     "default",
-	})
+	}, envutil.StrDef("LIDL_CONNECT_HOST", lidlconnect.DefaultAPIHost))
+	addr := ":" + envutil.StrDef("HTTP_PORT", defaultHTTPPort)
+	path := envutil.StrDef("METRICS_PATH", defaultMetricsPath)
 
-	scheduler, err := gocron.NewScheduler(gocron.WithLocation(timeutil.Location))
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	scheduler, err := exporter.NewScheduler(client)
 	if err != nil {
 		log.Fatal().Err(err).Send()
 	}
-	if _, err := scheduler.NewJob(gocron.DurationJob(5*time.Minute), gocron.NewTask(meterConsumptions, client)); err != nil {
-		log.Fatal().Err(err).Send()
-	}
-	if _, err := scheduler.NewJob(gocron.DurationJob(30*time.Minute), gocron.NewTask(meterBalance, client)); err != nil {
-		log.Fatal().Err(err).Send()
-	}
-	if _, err := scheduler.NewJob(gocron.DurationJob(1*time.Hour), gocron.NewTask(meterTariff, client)); err != nil {
-		log.Fatal().Err(err).Send()
-	}
-	scheduler.Start()
 
-	if err := metrics.Serve(); err != nil {
-		log.Fatal().Err(err).Send()
+	serveErr := metrics.Serve(ctx, addr, path)
+	if err := scheduler.Shutdown(); err != nil {
+		log.Error().Err(err).Msg("scheduler shutdown")
+	}
+	if serveErr != nil {
+		log.Fatal().Err(serveErr).Send()
 	}
 }

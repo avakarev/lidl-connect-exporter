@@ -88,5 +88,8 @@ func (c *Client) GetConsumptions() ([]ConsumptionsForUnit, error) {
 		"variables": "{}",
 	}
 	var resp ConsumptionsResponse
-	return resp.Data.Consumptions.ConsumptionsForUnit, c.graphql(q, &resp)
+	if err := c.graphql(q, &resp); err != nil {
+		return nil, err
+	}
+	return resp.Data.Consumptions.ConsumptionsForUnit, nil
 }
