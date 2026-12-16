@@ -8,6 +8,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestGraphQLErrors(t *testing.T) {
+	balance, err := newMockedClient(t, "graphql_errors.json").GetBalanceInfo()
+	require.EqualError(t, err, `get balance info: graphql: Cannot query field "balance" on type "Customer".`)
+	require.Nil(t, balance)
+}
+
 func TestLoginOnUnauthorized(t *testing.T) {
 	activateHTTPMock(t)
 	// Unauthenticated requests get a 401 with a non-JSON body; with a token they succeed.

@@ -1,6 +1,7 @@
 package lidlconnect
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -20,10 +21,19 @@ type graphqlRequest struct {
 
 // graphqlResponse is the envelope of a GraphQL response. T is the shape of the data field.
 type graphqlResponse[T any] struct {
-	Data T `json:"data"`
+	Data   T              `json:"data"`
+	Errors []graphqlError `json:"errors"`
 }
 
+// graphqlError is an entry of the errors field of a GraphQL response
+type graphqlError struct {
+	Message string `json:"message"`
+}
+
+func (e graphqlError) Error() string { return e.Message }
+
 // query runs a GraphQL query and returns its data field.
+// A response with a non-empty errors field is an error, so callers never record zero-valued data.
 //
 // It is a function rather than a method because Go methods cannot have type parameters.
 func query[T any](c *Client, operationName, q string) (*T, error) {
@@ -31,6 +41,13 @@ func query[T any](c *Client, operationName, q string) (*T, error) {
 	var resp graphqlResponse[T]
 	if err := c.graphql(req, &resp); err != nil {
 		return nil, err
+	}
+	if len(resp.Errors) > 0 {
+		errs := make([]error, len(resp.Errors))
+		for i, e := range resp.Errors {
+			errs[i] = e
+		}
+		return nil, fmt.Errorf("graphql: %w", errors.Join(errs...))
 	}
 	return &resp.Data, nil
 }
