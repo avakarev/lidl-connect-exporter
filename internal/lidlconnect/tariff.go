@@ -1,48 +1,41 @@
 package lidlconnect
 
+import "fmt"
+
 // BookedTariff represents tariff attributes
 type BookedTariff struct {
-	TariffID   string `json:"tariffId"`
-	Name       string `json:"name"`
-	BasicFee   int64  `json:"basicFee"`
-	Cancelable bool   `json:"cancelable"`
+	TariffID string `json:"tariffId"`
+	Name     string `json:"name"`
+	// BasicFee is in cents
+	BasicFee   int64 `json:"basicFee"`
+	Cancelable bool  `json:"cancelable"`
 }
 
-// Tariffs represents set of assigned tariffs
-type Tariffs struct {
-	BookedTariff BookedTariff `json:"bookedTariff"`
+// tariffsData is the data field of the bookedTariff query response
+type tariffsData struct {
+	Tariffs struct {
+		BookedTariff BookedTariff `json:"bookedTariff"`
+	} `json:"tariffs"`
 }
 
-// TariffsData is Tariffs envelope
-type TariffsData struct {
-	Tariffs Tariffs `json:"tariffs"`
-}
-
-// TariffsResponse represents response of `tariffs` query
-type TariffsResponse struct {
-	Data TariffsData `json:"data"`
-}
+const bookedTariffQuery = `query
+	bookedTariff {
+		tariffs {
+			bookedTariff {
+				tariffId
+				name
+				basicFee
+				cancelable
+			}
+		}
+	}`
 
 // GetBookedTariff returns booked tariff
 func (c *Client) GetBookedTariff() (*BookedTariff, error) {
-	q := map[string]any{
-		"operationName": nil,
-		"query": `query
-			bookedTariff {
-				tariffs {
-					bookedTariff {
-						tariffId
-						name
-						basicFee
-						cancelable
-					}
-				}
-			}`,
-		"variables": "{}",
+	// Sent without an operation name, unlike the other queries; kept as is to not change what the API receives.
+	data, err := query[tariffsData](c, "", bookedTariffQuery)
+	if err != nil {
+		return nil, fmt.Errorf("get booked tariff: %w", err)
 	}
-	var resp TariffsResponse
-	if err := c.graphql(q, &resp); err != nil {
-		return nil, err
-	}
-	return &resp.Data.Tariffs.BookedTariff, nil
+	return &data.Tariffs.BookedTariff, nil
 }

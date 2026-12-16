@@ -1,8 +1,10 @@
-// Package lidlconnect implements lidl-connect apis
 package lidlconnect
+
+import "fmt"
 
 // Customer represents customer attributes
 type Customer struct {
+	// Balance is in cents
 	Balance int64 `json:"balance"`
 }
 
@@ -11,26 +13,18 @@ type BalanceInfo struct {
 	CurrentCustomer Customer `json:"currentCustomer"`
 }
 
-// BalanceInfoResponse represents response of `balanceInfo` query
-type BalanceInfoResponse struct {
-	Data BalanceInfo `json:"data"`
-}
+const balanceInfoQuery = `query
+	balanceInfo {
+		currentCustomer {
+			balance
+		}
+	}`
 
 // GetBalanceInfo returns current state of the customer's balance
 func (c *Client) GetBalanceInfo() (*BalanceInfo, error) {
-	q := map[string]any{
-		"operationName": "balanceInfo",
-		"query": `query
-			balanceInfo {
-				currentCustomer {
-					balance
-				}
-			}`,
-		"variables": "{}",
+	data, err := query[BalanceInfo](c, "balanceInfo", balanceInfoQuery)
+	if err != nil {
+		return nil, fmt.Errorf("get balance info: %w", err)
 	}
-	var resp BalanceInfoResponse
-	if err := c.graphql(q, &resp); err != nil {
-		return nil, err
-	}
-	return &resp.Data, nil
+	return data, nil
 }

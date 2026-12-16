@@ -7,10 +7,7 @@ import (
 	"github.com/avakarev/go-util/httputil"
 )
 
-const (
-	tokenPath   = "/api/token"
-	graphqlPath = "/api/graphql"
-)
+const tokenPath = "/api/token"
 
 // tokenRequest represents client credentials sent to the token endpoint
 type tokenRequest struct {
@@ -26,7 +23,18 @@ type tokenResponse struct {
 	AccessToken string `json:"access_token"` // #nosec G117
 }
 
-// fetchToken requests an access token for the client's account
+// login fetches a fresh token and stores it in the auth header.
+// Callers must hold c.mu.
+func (c *Client) login() error {
+	t, err := c.fetchToken()
+	if err != nil {
+		return err
+	}
+	c.base.Header.Set("Authorization", "Bearer "+t.AccessToken)
+	return nil
+}
+
+// fetchToken requests an access token for the client's account (OAuth2 password grant)
 func (c *Client) fetchToken() (*tokenResponse, error) {
 	if err := c.Account.Validate(); err != nil {
 		return nil, err
