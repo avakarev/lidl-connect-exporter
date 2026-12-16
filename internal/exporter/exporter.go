@@ -27,14 +27,14 @@ type job struct {
 	run      func() error
 }
 
-func jobs(client *lidlconnect.Client) []job {
+func jobs(client *lidlconnect.Client, recorder *metrics.Recorder) []job {
 	return []job{
 		{"consumptions", consumptionsInterval, func() error {
 			v, err := client.GetConsumptions()
 			if err != nil {
 				return err
 			}
-			metrics.MeterConsumption(v)
+			recorder.MeterConsumptions(v)
 			return nil
 		}},
 		{"balance", balanceInterval, func() error {
@@ -42,7 +42,7 @@ func jobs(client *lidlconnect.Client) []job {
 			if err != nil {
 				return err
 			}
-			metrics.MeterBalance(v)
+			recorder.MeterBalance(v)
 			return nil
 		}},
 		{"tariff", tariffInterval, func() error {
@@ -50,7 +50,7 @@ func jobs(client *lidlconnect.Client) []job {
 			if err != nil {
 				return err
 			}
-			metrics.MeterBookedTariff(v)
+			recorder.MeterBookedTariff(v)
 			return nil
 		}},
 	}
@@ -59,12 +59,12 @@ func jobs(client *lidlconnect.Client) []job {
 // NewScheduler returns a started scheduler which keeps the metrics up to date.
 // Every job runs once immediately, so metrics are populated without waiting for the first interval.
 // The caller is responsible for calling Shutdown on the result.
-func NewScheduler(client *lidlconnect.Client) (gocron.Scheduler, error) {
+func NewScheduler(client *lidlconnect.Client, recorder *metrics.Recorder) (gocron.Scheduler, error) {
 	scheduler, err := gocron.NewScheduler(gocron.WithLocation(timeutil.Location))
 	if err != nil {
 		return nil, fmt.Errorf("new scheduler: %w", err)
 	}
-	for _, j := range jobs(client) {
+	for _, j := range jobs(client, recorder) {
 		task := gocron.NewTask(func() {
 			if err := j.run(); err != nil {
 				log.Error().Err(err).Str("job", j.name).Send()

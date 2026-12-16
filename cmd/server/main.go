@@ -9,6 +9,7 @@ import (
 	"github.com/avakarev/go-util/buildmeta"
 	"github.com/avakarev/go-util/envutil"
 	"github.com/avakarev/go-util/zerologutil"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/rs/zerolog/log"
 
 	"github.com/avakarev/lidl-connect-exporter/internal/exporter"
@@ -36,7 +37,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	scheduler, err := exporter.NewScheduler(client)
+	// The default registerer is what metrics.Serve exposes, next to the Go runtime and process metrics.
+	recorder, err := metrics.NewRecorder(prometheus.DefaultRegisterer)
+	if err != nil {
+		log.Fatal().Err(err).Send()
+	}
+	scheduler, err := exporter.NewScheduler(client, recorder)
 	if err != nil {
 		log.Fatal().Err(err).Send()
 	}

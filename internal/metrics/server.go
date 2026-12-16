@@ -10,18 +10,23 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-const shutdownTimeout = 5 * time.Second
+const (
+	readTimeout     = 2 * time.Second
+	writeTimeout    = 5 * time.Second
+	shutdownTimeout = 5 * time.Second
+)
 
-// Serve exposes the registered metrics at the given path and blocks until ctx is done
-// or the listener fails. On ctx cancellation the server is shut down gracefully.
+// Serve exposes the metrics of prometheus.DefaultGatherer (Go runtime and process metrics,
+// plus whatever was registered with prometheus.DefaultRegisterer) at the given path.
+// It blocks until ctx is done or the listener fails. On ctx cancellation the server is shut down gracefully.
 func Serve(ctx context.Context, addr, path string) error {
 	mux := http.NewServeMux()
 	mux.Handle(path, promhttp.Handler())
 	server := &http.Server{
 		Addr:         addr,
 		Handler:      mux,
-		ReadTimeout:  2 * time.Second,
-		WriteTimeout: 5 * time.Second,
+		ReadTimeout:  readTimeout,
+		WriteTimeout: writeTimeout,
 	}
 
 	errCh := make(chan error, 1)
