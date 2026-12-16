@@ -28,11 +28,12 @@ type ConsumptionsForUnit struct {
 	TariffOrOptions []TariffOrOption `json:"tariffOrOptions"`
 }
 
-// ExpiresIn return consumption expiration duration
+// ExpiresIn returns the time left at t until the consumption expires.
+// It is zero once expired, or if the expiration date cannot be parsed.
 func (c ConsumptionsForUnit) ExpiresIn(t time.Time) time.Duration {
 	expiresAt, err := time.ParseInLocation(time.RFC3339, c.ExpirationDate, timeutil.Location)
 	if err != nil || expiresAt.Before(t) {
-		return time.Duration(0)
+		return 0
 	}
 	return expiresAt.Sub(t)
 }

@@ -1,9 +1,11 @@
 package lidlconnect
 
 import (
-	"fmt"
+	"errors"
 	"strings"
 )
+
+var errBadAccountFormat = errors.New("bad format: expected name=usr:pwd")
 
 // Account holds account credentials
 type Account struct {
@@ -15,27 +17,27 @@ type Account struct {
 // Validate checks account validity
 func (acc *Account) Validate() error {
 	if acc.Username == "" {
-		return fmt.Errorf("username is required but missing")
+		return errors.New("username is required but missing")
 	}
 	if acc.Password == "" {
-		return fmt.Errorf("password is required but missing")
+		return errors.New("password is required but missing")
 	}
 	if acc.Name == "" {
-		return fmt.Errorf("name is required but missing")
+		return errors.New("name is required but missing")
 	}
 	return nil
 }
 
-// ParseAccount parses account string into struct
+// ParseAccount parses an account string of the form name=usr:pwd
 func ParseAccount(accStr string) (*Account, error) {
 	name, creds, ok := strings.Cut(accStr, "=")
 	if !ok {
-		return nil, fmt.Errorf("bad format: expected name=usr:pwd")
+		return nil, errBadAccountFormat
 	}
 
 	usr, pwd, ok := strings.Cut(creds, ":")
 	if !ok {
-		return nil, fmt.Errorf("bad format: expected name=usr:pwd")
+		return nil, errBadAccountFormat
 	}
 
 	acc := &Account{

@@ -36,15 +36,15 @@ func (c *Client) login() error {
 
 // fetchToken requests an access token for the client's account (OAuth2 password grant)
 func (c *Client) fetchToken() (*tokenResponse, error) {
-	if err := c.Account.Validate(); err != nil {
+	if err := c.account.Validate(); err != nil {
 		return nil, err
 	}
 	req := &tokenRequest{
 		ClientID:     "lidl",
 		ClientSecret: "lidl",
 		GrantType:    "password",
-		Username:     c.Account.Username,
-		Password:     c.Account.Password,
+		Username:     c.account.Username,
+		Password:     c.account.Password,
 	}
 
 	var resp tokenResponse
