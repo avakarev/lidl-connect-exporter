@@ -9,7 +9,7 @@ import (
 )
 
 func TestGetBookedTariff(t *testing.T) {
-	tariff, err := newMockedClient(t, "booked_tariff.json").GetBookedTariff()
+	tariff, err := newMockedClient(t, "booked_tariff.json").GetBookedTariff(t.Context())
 	require.NoError(t, err)
 
 	require.Equal(t, &lidlconnect.BookedTariff{

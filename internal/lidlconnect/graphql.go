@@ -1,6 +1,7 @@
 package lidlconnect
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -36,10 +37,10 @@ func (e graphqlError) Error() string { return e.Message }
 // A response with a non-empty errors field is an error, so callers never record zero-valued data.
 //
 // It is a function rather than a method because Go methods cannot have type parameters.
-func query[T any](c *Client, operationName, q string) (*T, error) {
+func query[T any](ctx context.Context, c *Client, operationName, q string) (*T, error) {
 	req := graphqlRequest{OperationName: operationName, Query: q, Variables: "{}"}
 	var resp graphqlResponse[T]
-	if err := c.graphql(req, &resp); err != nil {
+	if err := c.graphql(ctx, req, &resp); err != nil {
 		return nil, err
 	}
 	if len(resp.Errors) > 0 {
@@ -54,19 +55,19 @@ func query[T any](c *Client, operationName, q string) (*T, error) {
 
 // graphql posts the payload and decodes the response into destPtr.
 // On 401 it logs in and retries once.
-func (c *Client) graphql(payload, destPtr any) error {
+func (c *Client) graphql(ctx context.Context, payload, destPtr any) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	status, err := c.post(graphqlPath, payload, destPtr)
+	status, err := c.post(ctx, graphqlPath, payload, destPtr)
 	if err != nil {
 		return err
 	}
 	if status == http.StatusUnauthorized {
-		if err := c.login(); err != nil {
+		if err := c.login(ctx); err != nil {
 			return fmt.Errorf("login: %w", err)
 		}
-		if status, err = c.post(graphqlPath, payload, destPtr); err != nil {
+		if status, err = c.post(ctx, graphqlPath, payload, destPtr); err != nil {
 			return err
 		}
 	}

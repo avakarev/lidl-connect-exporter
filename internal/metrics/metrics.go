@@ -14,38 +14,59 @@ import (
 // namespace prefixes every metric name.
 const namespace = "lidl_connect"
 
+// accountLabel is set on every metric to the account name. Credentials are never used as labels.
+const accountLabel = "account"
+
 // centsPerEuro converts API amounts (cents) to euros.
 const centsPerEuro = 100
 
-// Recorder owns the exporter's gauges and records polled API data into them.
+// consumptionLabels follow the account label on every consumption gauge.
+var consumptionLabels = []string{"unit", "type"}
+
+// Source is a polled data source of an account. It is exported as the source label
+// of lidl_connect_last_success_timestamp_seconds, so its values are part of the metrics API.
+type Source string
+
+// The data sources the exporter polls.
+const (
+	SourceConsumptions Source = "consumptions"
+	SourceBalance      Source = "balance"
+	SourceTariff       Source = "tariff"
+)
+
+// Recorder owns the exporter's gauges. Data is recorded per account via ForAccount.
 // Its methods are safe for concurrent use.
 type Recorder struct {
-	balance             prometheus.Gauge
+	balance             *prometheus.GaugeVec
 	bookedTariff        *prometheus.GaugeVec
 	consumptionConsumed *prometheus.GaugeVec
 	consumptionLeft     *prometheus.GaugeVec
 	consumptionMax      *prometheus.GaugeVec
 	consumptionExpires  *prometheus.GaugeVec
+	lastSuccess         *prometheus.GaugeVec
+
+	// Gauges whose extra labels come from upstream, so their series come and go.
+	tariffs      *seriesGroup
+	consumptions *seriesGroup
 }
 
 // NewRecorder creates the gauges and registers them with reg.
 func NewRecorder(reg prometheus.Registerer) (*Recorder, error) {
 	r := &Recorder{
-		balance: prometheus.NewGauge(prometheus.GaugeOpts{
-			Namespace: namespace,
-			Name:      "balance",
-			Help:      "The state of the balance",
-		}),
-		bookedTariff: prometheus.NewGaugeVec(prometheus.GaugeOpts{
-			Namespace: namespace,
-			Name:      "booked_tariff_fee",
-			Help:      "Booked tariff fee",
-		}, []string{"name"}),
-		consumptionConsumed: newConsumptionGauge("consumption_consumed", "Consumption consumed"),
-		consumptionLeft:     newConsumptionGauge("consumption_left", "Consumption left"),
-		consumptionMax:      newConsumptionGauge("consumption_max", "Consumption max"),
-		consumptionExpires:  newConsumptionGauge("consumption_expires_in_sec", "Consumption expires in seconds"),
+		balance:             newGauge("balance", "The state of the balance"),
+		bookedTariff:        newGauge("booked_tariff_fee", "Booked tariff fee", "name"),
+		consumptionConsumed: newGauge("consumption_consumed", "Consumption consumed", consumptionLabels...),
+		consumptionLeft:     newGauge("consumption_left", "Consumption left", consumptionLabels...),
+		consumptionMax:      newGauge("consumption_max", "Consumption max", consumptionLabels...),
+		consumptionExpires:  newGauge("consumption_expires_in_sec", "Consumption expires in seconds", consumptionLabels...),
+		// Labelled "source", not "job": Prometheus sets its own job label on scrape.
+		lastSuccess: newGauge("last_success_timestamp_seconds",
+			"Unix time of the last successful poll of the data source, 0 if it hasn't succeeded yet", "source"),
 	}
+	r.tariffs = newSeriesGroup(r.bookedTariff)
+	// MeterConsumptions sets the values in this order.
+	r.consumptions = newSeriesGroup(r.consumptionConsumed, r.consumptionLeft, r.consumptionMax, r.consumptionExpires)
+
 	for _, c := range []prometheus.Collector{
 		r.balance,
 		r.bookedTariff,
@@ -53,6 +74,7 @@ func NewRecorder(reg prometheus.Registerer) (*Recorder, error) {
 		r.consumptionLeft,
 		r.consumptionMax,
 		r.consumptionExpires,
+		r.lastSuccess,
 	} {
 		if err := reg.Register(c); err != nil {
 			return nil, fmt.Errorf("register metric: %w", err)
@@ -61,51 +83,72 @@ func NewRecorder(reg prometheus.Registerer) (*Recorder, error) {
 	return r, nil
 }
 
-// newConsumptionGauge returns a gauge labelled by consumption unit and type.
-func newConsumptionGauge(name, help string) *prometheus.GaugeVec {
+// newGauge returns a gauge labelled by account, followed by the given labels.
+func newGauge(name, help string, labels ...string) *prometheus.GaugeVec {
 	return prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Namespace: namespace,
 		Name:      name,
 		Help:      help,
-	}, []string{"unit", "type"})
+	}, append([]string{accountLabel}, labels...))
+}
+
+// ForAccount returns a recorder which records into the series of the named account.
+func (r *Recorder) ForAccount(name string) *AccountRecorder {
+	return &AccountRecorder{r: r, name: name}
+}
+
+// AccountRecorder records polled API data of one account. It only touches that account's series.
+// Its methods are safe for concurrent use.
+type AccountRecorder struct {
+	r    *Recorder
+	name string
+}
+
+// InitLastSuccess exports the last-success series of source at 0 unless it already exists,
+// so a source that never succeeds (e.g. wrong password) is visible instead of missing.
+func (a *AccountRecorder) InitLastSuccess(source Source) {
+	a.r.lastSuccess.WithLabelValues(a.name, string(source)).Add(0)
+}
+
+// MeterLastSuccess sets the time of the last successful poll of source.
+func (a *AccountRecorder) MeterLastSuccess(source Source, t time.Time) {
+	a.r.lastSuccess.WithLabelValues(a.name, string(source)).Set(float64(t.UnixNano()) / float64(time.Second))
 }
 
 // MeterBalance sets the balance gauge, in euros.
-func (r *Recorder) MeterBalance(b *lidlconnect.BalanceInfo) {
+func (a *AccountRecorder) MeterBalance(b *lidlconnect.BalanceInfo) {
 	value := float64(b.CurrentCustomer.Balance) / centsPerEuro
-	r.balance.Set(value)
-	log.Debug().Float64("balance", value).Msg("balance metering")
+	a.r.balance.WithLabelValues(a.name).Set(value)
+	log.Debug().Str("account", a.name).Float64("balance", value).Msg("balance metering")
 }
 
 // MeterBookedTariff sets the fee of the booked tariff, in euros, and drops any previous tariff's series.
-func (r *Recorder) MeterBookedTariff(t *lidlconnect.BookedTariff) {
+func (a *AccountRecorder) MeterBookedTariff(t *lidlconnect.BookedTariff) {
 	value := float64(t.BasicFee) / centsPerEuro
-	// drop series of a previously booked tariff
-	r.bookedTariff.Reset()
-	r.bookedTariff.WithLabelValues(t.Name).Set(value)
-	log.Debug().Float64("fee", value).Str("name", t.Name).Msg("tariff metering")
+	a.r.tariffs.update(a.name, func(set setSeries) {
+		set([]string{t.Name}, value)
+	})
+	log.Debug().Str("account", a.name).Float64("fee", value).Str("name", t.Name).Msg("tariff metering")
 }
 
-// MeterConsumptions replaces the consumption gauges with the given consumptions.
-func (r *Recorder) MeterConsumptions(consumptions []lidlconnect.ConsumptionsForUnit) {
+// MeterConsumptions replaces the consumption gauges with the given consumptions,
+// dropping the series of consumptions which are no longer reported.
+func (a *AccountRecorder) MeterConsumptions(consumptions []lidlconnect.ConsumptionsForUnit) {
 	now := time.Now()
-	// drop series of consumptions which are no longer reported
-	for _, g := range []*prometheus.GaugeVec{r.consumptionConsumed, r.consumptionLeft, r.consumptionMax, r.consumptionExpires} {
-		g.Reset()
-	}
-	for _, c := range consumptions {
-		expiresIn := c.ExpiresIn(now).Seconds()
-		r.consumptionConsumed.WithLabelValues(c.FormattedUnit, c.Type).Set(c.Consumed)
-		r.consumptionLeft.WithLabelValues(c.FormattedUnit, c.Type).Set(c.Left)
-		r.consumptionMax.WithLabelValues(c.FormattedUnit, c.Type).Set(c.Max)
-		r.consumptionExpires.WithLabelValues(c.FormattedUnit, c.Type).Set(expiresIn)
-		log.Debug().
-			Float64("consumed", c.Consumed).
-			Float64("left", c.Left).
-			Float64("max", c.Max).
-			Float64("expires", expiresIn).
-			Str("unit", c.FormattedUnit).
-			Str("type", c.Type).
-			Msg("consumptions metering")
-	}
+	a.r.consumptions.update(a.name, func(set setSeries) {
+		for _, c := range consumptions {
+			expiresIn := c.ExpiresIn(now).Seconds()
+			// In the order of the gauges of the group: consumed, left, max, expires.
+			set([]string{c.FormattedUnit, c.Type}, c.Consumed, c.Left, c.Max, expiresIn)
+			log.Debug().
+				Str("account", a.name).
+				Float64("consumed", c.Consumed).
+				Float64("left", c.Left).
+				Float64("max", c.Max).
+				Float64("expires", expiresIn).
+				Str("unit", c.FormattedUnit).
+				Str("type", c.Type).
+				Msg("consumptions metering")
+		}
+	})
 }
