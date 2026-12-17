@@ -26,6 +26,8 @@ services:
       LCE_ACCOUNT_2: "bob=015198765432:password"
 ```
 
+Prometheus scrapes `/metrics` on port 9100; `/` shows the current status of every account in a browser (see [Endpoints](#endpoints)).
+
 ## Configuration
 
 lidl-connect-exporter is configured via environment variables. Its own variables are prefixed with `LCE_` (lidl-connect-exporter);
@@ -37,8 +39,8 @@ lidl-connect-exporter is configured via environment variables. Its own variables
 | LOG_LEVEL                  | Logging level                                  | no        | info                  | debug                        |
 | LCE_ACCOUNT_<ID>           | Account as `name=username:password`, see below | yes       |                       | alice=015123456789:password  |
 | LCE_API_HOST               | LIDL Connect API host                          | no        | api.lidl-connect.de   | api.lidl-connect.de          |
-| LCE_METRICS_PORT           | Metrics server's http port                     | no        | 9100                  | 9100                         |
-| LCE_METRICS_PATH           | Metrics server's path                          | no        | /metrics              | /metrics                     |
+| LCE_HTTP_PORT              | HTTP port, see [Endpoints](#endpoints)         | no        | 9100                  | 9100                         |
+| LCE_POLL_ENABLED           | Poll in the background, see [Modes](#modes)    | no        | true                  | false                        |
 
 ### Accounts
 
@@ -65,8 +67,67 @@ Upgrading from a single-account release, rename the env vars:
 | ------------------------------------------------ | ------------------------------------------ |
 | LIDL_CONNECT_USERNAME, LIDL_CONNECT_PASSWORD     | LCE_ACCOUNT_1=<name>=<username>:<password> |
 | LIDL_CONNECT_HOST                                | LCE_API_HOST                               |
-| HTTP_PORT                                        | LCE_METRICS_PORT                           |
-| METRICS_PATH                                     | LCE_METRICS_PATH                           |
+| HTTP_PORT                                        | LCE_HTTP_PORT                              |
+| METRICS_PATH                                     | none: the path is always `/metrics`        |
+
+### Modes
+
+- `LCE_POLL_ENABLED=true` (default), poll mode: each account's data sources are polled in the background (see [Polling](#polling)). Requests only read the polled data and never call the LIDL Connect API.
+- `LCE_POLL_ENABLED=false`, on-demand mode: nothing polls, and nothing is fetched at start-up. A request to `/` or `/api/v1/status` first fetches every data source whose last attempt is older than 5 minutes, then answers. Failed attempts count too, so the API gets at most one request per source and account every 5 minutes, however often the status is requested. `/metrics` answers `503 Service Unavailable`.
+
+The value is parsed as a boolean (`true`/`false`, `1`/`0`, ...); anything else stops the exporter at start-up.
+
+## Endpoints
+
+| Path             | Content                                     |
+| ---------------- | ------------------------------------------- |
+| `/metrics`       | Prometheus metrics; 503 in on-demand mode   |
+| `/`              | Status page for humans (HTML)               |
+| `/api/v1/status` | Status as JSON, see [Status API](#status-api) |
+
+All are `GET` (and `HEAD`); other methods get 405, other paths 404.
+There is no authentication: the status shows the same data as `/metrics` (account names, balances, tariffs, usage),
+never credentials or phone numbers. Don't expose the port beyond a network you trust.
+
+### Status API
+
+`GET /api/v1/status` returns the current state of every account, in the order of [Accounts](#accounts).
+Field names and meanings are a public API, like the metric names; the status page's markup is not.
+
+```json
+{
+  "generated_at": "2026-12-17T21:30:00+01:00",
+  "mode": "poll",
+  "accounts": [
+    {
+      "name": "alice",
+      "balance": {
+        "refresh": { "interval_seconds": 3600, "last_success": "2026-12-17T21:05:12+01:00", "last_failure": null },
+        "data": { "amount_cents": 701 }
+      },
+      "tariff": {
+        "refresh": { "interval_seconds": 21600, "last_success": "2026-12-17T18:05:12+01:00", "last_failure": null },
+        "data": { "name": "Data S", "fee_cents": 299 }
+      },
+      "consumptions": {
+        "refresh": { "interval_seconds": 1800, "last_success": "2026-12-17T21:05:13+01:00", "last_failure": null },
+        "data": [
+          { "type": "DATA", "unit": "GB", "consumed": 1.05, "left": 6.68, "max": 7.73, "expires_at": "2027-01-02T00:00:00+01:00" }
+        ]
+      }
+    }
+  ]
+}
+```
+
+- `generated_at`: time of the response. All timestamps are RFC 3339 in the exporter's `TZ`.
+- `mode`: `poll` or `on_demand` (see [Modes](#modes)).
+- `balance`, `tariff`, `consumptions`: one object per data source, named like the `source` label of the metrics.
+  - `refresh.interval_seconds`: the poll interval in poll mode, the maximum age of the data (300) in on-demand mode.
+  - `refresh.last_success`, `refresh.last_failure`: time of the last successful and failed fetch, `null` if there was none. Both `null`: the first fetch hasn't happened yet; `last_failure` later than `last_success`: the source is failing. Error details are only logged.
+  - `data`: the result of the last successful fetch, `null` until there was one. A failed fetch keeps the previous data.
+- Amounts are integer cents (`amount_cents`, `fee_cents`); the metrics export euros.
+- `consumptions.data` lists one entry per type and unit (`[]` if there are none). `unit` is the same as the metrics' `unit` label; `expires_at` is `null` if the API's date can't be parsed.
 
 ## Prometheus Configuration
 
@@ -138,7 +199,7 @@ lidl_connect_consumption_max{account="alice",type="DATA",unit="GB"} 7.73
 
 ### Polling
 
-Each account's data sources are polled at start-up and then every 30 min (`consumptions`), 1 h (`balance`) and 6 h (`tariff`).
+In poll mode, each account's data sources are polled at start-up and then every 30 min (`consumptions`), 1 h (`balance`) and 6 h (`tariff`).
 
 | Name                                         | Type             | Labels            | Description                                                         |
 | -------------------------------------------- | ---------------- | ----------------- | ------------------------------------------------------------------- |

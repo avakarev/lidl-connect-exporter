@@ -1,10 +1,12 @@
-// Command server polls the LIDL Connect API on a schedule and exposes the results as Prometheus metrics.
+// Command server polls the LIDL Connect API on a schedule (or on demand, with LCE_POLL_ENABLED=false)
+// and serves the results as Prometheus metrics, a status page and a status JSON API.
 package main
 
 import (
 	"context"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 
 	"github.com/avakarev/go-util/buildmeta"
@@ -16,12 +18,10 @@ import (
 	"github.com/avakarev/lidl-connect-exporter/internal/config"
 	"github.com/avakarev/lidl-connect-exporter/internal/exporter"
 	"github.com/avakarev/lidl-connect-exporter/internal/metrics"
+	"github.com/avakarev/lidl-connect-exporter/internal/web"
 )
 
-const (
-	defaultMetricsPort = "9100"
-	defaultMetricsPath = "/metrics"
-)
+const defaultHTTPPort = 9100
 
 func main() {
 	zerologutil.MustInit()
@@ -33,8 +33,16 @@ func main() {
 	}
 }
 
-// run reads the configuration, starts polling and serves metrics until SIGINT/SIGTERM.
+// run reads the configuration, starts polling (unless disabled) and serves HTTP until SIGINT/SIGTERM.
 func run() error {
+	port, err := envutil.PortDef("LCE_HTTP_PORT", defaultHTTPPort)
+	if err != nil {
+		return err
+	}
+	pollEnabled, err := envutil.BoolDef("LCE_POLL_ENABLED", true)
+	if err != nil {
+		return err
+	}
 	clients, err := config.Clients(os.Environ())
 	if err != nil {
 		return err
@@ -45,26 +53,30 @@ func run() error {
 	}
 	log.Info().Strs("accounts", names).Msg("accounts configured")
 
-	addr := ":" + envutil.StrDef("LCE_METRICS_PORT", defaultMetricsPort)
-	path := envutil.StrDef("LCE_METRICS_PATH", defaultMetricsPath)
-
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// The default registerer is what metrics.Serve exposes, next to the Go runtime and process metrics.
+	// The default registerer is what /metrics exposes, next to the Go runtime and process metrics.
 	recorder, err := metrics.NewRecorder(prometheus.DefaultRegisterer)
 	if err != nil {
 		return err
 	}
-	scheduler, err := exporter.NewScheduler(clients, recorder)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err := scheduler.Shutdown(); err != nil {
-			log.Error().Err(err).Msg("scheduler shutdown")
+	opts := web.Options{Mode: web.ModePoll, Status: recorder.Status}
+	if pollEnabled {
+		scheduler, err := exporter.NewScheduler(clients, recorder)
+		if err != nil {
+			return err
 		}
-	}()
+		defer func() {
+			if err := scheduler.Shutdown(); err != nil {
+				log.Error().Err(err).Msg("scheduler shutdown")
+			}
+		}()
+	} else {
+		log.Info().Msg("polling disabled: data is fetched on status requests")
+		opts.Mode = web.ModeOnDemand
+		opts.Refresh = exporter.NewOnDemand(clients, recorder).Refresh
+	}
 
-	return metrics.Serve(ctx, addr, path)
+	return web.Serve(ctx, ":"+strconv.Itoa(port), opts)
 }

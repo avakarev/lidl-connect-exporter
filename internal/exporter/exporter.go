@@ -1,4 +1,5 @@
-// Package exporter polls the LIDL Connect API on a schedule and records the results as metrics.
+// Package exporter fetches data from the LIDL Connect API and records the results as metrics,
+// either on a schedule (NewScheduler) or on demand (NewOnDemand).
 package exporter
 
 import (
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/go-co-op/gocron/v2"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
 	"github.com/avakarev/lidl-connect-exporter/internal/lidlconnect"
@@ -41,6 +43,23 @@ func poll[T any](fetch func(context.Context) (T, error), record func(T)) func(co
 	}
 }
 
+// runJob runs j and records the outcome into rec: the last-success time on success,
+// an error log and the last-failure time on failure.
+// A cancelled ctx (shutdown) records nothing and only logs at debug level; a ctx past its deadline is a failure.
+func runJob(ctx context.Context, j job, rec *metrics.AccountRecorder, logger zerolog.Logger) {
+	err := j.run(ctx)
+	if err == nil {
+		rec.MeterLastSuccess(j.source, time.Now())
+		return
+	}
+	if errors.Is(ctx.Err(), context.Canceled) {
+		logger.Debug().Err(err).Str("source", string(j.source)).Msg("poll cancelled")
+		return
+	}
+	logger.Error().Err(err).Str("source", string(j.source)).Send()
+	rec.MeterLastFailure(j.source, time.Now())
+}
+
 // jobs pairs each query of the client with the method recording its result into rec.
 func jobs(client *lidlconnect.Client, rec *metrics.AccountRecorder) []job {
 	return []job{
@@ -54,7 +73,7 @@ func jobs(client *lidlconnect.Client, rec *metrics.AccountRecorder) []job {
 // Every job runs once immediately, so metrics are populated without waiting for the first interval.
 // Jobs of different accounts run independently: a failing account doesn't affect the others.
 // Each job's interval is exported per account and source.
-// Each successful job updates the last-success time of its account and source; a failed one only logs.
+// Each job updates the last-success or last-failure time of its account and source (see runJob).
 // The caller is responsible for calling Shutdown on the result, which cancels the requests in flight.
 func NewScheduler(clients []*lidlconnect.Client, recorder *metrics.Recorder) (gocron.Scheduler, error) {
 	// Duration jobs don't depend on the time zone, so the scheduler keeps its default location.
@@ -71,15 +90,7 @@ func NewScheduler(clients []*lidlconnect.Client, recorder *metrics.Recorder) (go
 			rec.MeterPollInterval(j.source, j.interval)
 			// gocron passes a context which it cancels on Shutdown.
 			task := gocron.NewTask(func(ctx context.Context) {
-				if err := j.run(ctx); err != nil {
-					if ctx.Err() != nil {
-						logger.Debug().Err(err).Str("source", string(j.source)).Msg("poll cancelled")
-						return
-					}
-					logger.Error().Err(err).Str("source", string(j.source)).Send()
-					return
-				}
-				rec.MeterLastSuccess(j.source, time.Now())
+				runJob(ctx, j, rec, logger)
 			})
 			if _, err := scheduler.NewJob(gocron.DurationJob(j.interval), task, gocron.WithStartAt(gocron.WithStartImmediately())); err != nil {
 				err = fmt.Errorf("schedule %s job of account %q: %w", j.source, account, err)
