@@ -10,7 +10,7 @@ import (
 )
 
 func TestGetConsumptions(t *testing.T) {
-	consumptions, err := newMockedClient(t, "consumptions.json").GetConsumptions()
+	consumptions, err := newMockedClient(t, "consumptions.json").GetConsumptions(t.Context())
 	require.NoError(t, err)
 
 	require.Equal(t, []lidlconnect.ConsumptionsForUnit{{
@@ -54,7 +54,7 @@ func TestGetConsumptions(t *testing.T) {
 }
 
 func TestConsumptionsForUnitExpiresIn(t *testing.T) {
-	consumptions, err := newMockedClient(t, "consumptions.json").GetConsumptions()
+	consumptions, err := newMockedClient(t, "consumptions.json").GetConsumptions(t.Context())
 	require.NoError(t, err)
 	require.Len(t, consumptions, 1)
 

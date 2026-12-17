@@ -44,3 +44,6 @@ build:
 dev: build
 	@./bin/server
 .PHONY: dev
+
+cli:
+	go run ./cmd/cli

@@ -1,6 +1,9 @@
 package lidlconnect
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+)
 
 // BookedTariff is the tariff currently booked on the SIM.
 type BookedTariff struct {
@@ -31,9 +34,9 @@ const bookedTariffQuery = `query
 	}`
 
 // GetBookedTariff returns the currently booked tariff.
-func (c *Client) GetBookedTariff() (*BookedTariff, error) {
+func (c *Client) GetBookedTariff(ctx context.Context) (*BookedTariff, error) {
 	// Sent without an operation name, unlike the other queries; kept as is to not change what the API receives.
-	data, err := query[tariffsData](c, "", bookedTariffQuery)
+	data, err := query[tariffsData](ctx, c, "", bookedTariffQuery)
 	if err != nil {
 		return nil, fmt.Errorf("get booked tariff: %w", err)
 	}

@@ -2,13 +2,13 @@
 package lidlconnect
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"sync"
 	"time"
-
-	"github.com/avakarev/go-util/httputil"
 )
 
 // DefaultAPIHost is the host of the production LIDL Connect API.
@@ -21,8 +21,10 @@ const requestTimeout = 30 * time.Second
 //
 // It is safe for concurrent use: requests are serialized, which also keeps the load on the upstream API low.
 type Client struct {
-	mu      sync.Mutex // serializes requests and guards base.Header, which is mutated on login
-	base    httputil.Client
+	mu      sync.Mutex  // serializes requests and guards header, which is mutated on login
+	header  http.Header // sent with every request
+	baseURL string
+	http    *http.Client
 	account *Account
 }
 
@@ -33,22 +35,36 @@ func NewClient(acc *Account, host string) *Client {
 		host = DefaultAPIHost
 	}
 	return &Client{
-		base: httputil.Client{
-			BaseURL: "https://" + host,
-			Header: http.Header{
-				"Content-Type": []string{"application/json"},
-			},
-			Timeout: requestTimeout,
-		},
+		header:  http.Header{"Content-Type": []string{"application/json"}},
+		baseURL: "https://" + host,
+		// The nil Transport resolves to http.DefaultTransport on every request, which tests replace with httpmock.
+		http:    &http.Client{Timeout: requestTimeout},
 		account: acc,
 	}
 }
 
-// post sends payload as JSON and returns the response status.
+// AccountName returns the name of the client's account. It is safe to expose, unlike the credentials.
+func (c *Client) AccountName() string {
+	return c.account.Name
+}
+
+// post sends payload as JSON to path (which starts with "/") and returns the response status.
+// Cancelling ctx aborts the request.
 // The body is decoded into destPtr only on 200 OK: error responses are often not JSON,
 // and decoding them would hide the status behind a decode error.
-func (c *Client) post(path string, payload, destPtr any) (int, error) {
-	resp, err := c.base.Req(http.MethodPost, path, payload)
+// Callers must hold c.mu.
+func (c *Client) post(ctx context.Context, path string, payload, destPtr any) (int, error) {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return 0, fmt.Errorf("encode %s request: %w", path, err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, bytes.NewReader(body))
+	if err != nil {
+		return 0, err
+	}
+	req.Header = c.header.Clone()
+
+	resp, err := c.http.Do(req)
 	if err != nil {
 		return 0, err
 	}

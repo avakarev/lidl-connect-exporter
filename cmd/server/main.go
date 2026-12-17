@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"os/signal"
 	"syscall"
 
@@ -12,13 +13,13 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/rs/zerolog/log"
 
+	"github.com/avakarev/lidl-connect-exporter/internal/config"
 	"github.com/avakarev/lidl-connect-exporter/internal/exporter"
-	"github.com/avakarev/lidl-connect-exporter/internal/lidlconnect"
 	"github.com/avakarev/lidl-connect-exporter/internal/metrics"
 )
 
 const (
-	defaultHTTPPort    = "9100"
+	defaultMetricsPort = "9100"
 	defaultMetricsPath = "/metrics"
 )
 
@@ -34,13 +35,18 @@ func main() {
 
 // run reads the configuration, starts polling and serves metrics until SIGINT/SIGTERM.
 func run() error {
-	client := lidlconnect.NewClient(&lidlconnect.Account{
-		Username: envutil.MustStr("LIDL_CONNECT_USERNAME"),
-		Password: envutil.MustStr("LIDL_CONNECT_PASSWORD"),
-		Name:     "default",
-	}, envutil.StrDef("LIDL_CONNECT_HOST", lidlconnect.DefaultAPIHost))
-	addr := ":" + envutil.StrDef("HTTP_PORT", defaultHTTPPort)
-	path := envutil.StrDef("METRICS_PATH", defaultMetricsPath)
+	clients, err := config.Clients(os.Environ())
+	if err != nil {
+		return err
+	}
+	names := make([]string, len(clients))
+	for i, client := range clients {
+		names[i] = client.AccountName()
+	}
+	log.Info().Strs("accounts", names).Msg("accounts configured")
+
+	addr := ":" + envutil.StrDef("LCE_METRICS_PORT", defaultMetricsPort)
+	path := envutil.StrDef("LCE_METRICS_PATH", defaultMetricsPath)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -50,7 +56,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	scheduler, err := exporter.NewScheduler(client, recorder)
+	scheduler, err := exporter.NewScheduler(clients, recorder)
 	if err != nil {
 		return err
 	}

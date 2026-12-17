@@ -1,6 +1,7 @@
 package lidlconnect
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
@@ -25,17 +26,18 @@ type tokenResponse struct {
 
 // login fetches a fresh token and stores it in the auth header.
 // Callers must hold c.mu.
-func (c *Client) login() error {
-	t, err := c.fetchToken()
+func (c *Client) login(ctx context.Context) error {
+	t, err := c.fetchToken(ctx)
 	if err != nil {
 		return err
 	}
-	c.base.Header.Set("Authorization", "Bearer "+t.AccessToken)
+	c.header.Set("Authorization", "Bearer "+t.AccessToken)
 	return nil
 }
 
 // fetchToken requests an access token for the client's account (OAuth2 password grant).
-func (c *Client) fetchToken() (*tokenResponse, error) {
+// Callers must hold c.mu.
+func (c *Client) fetchToken(ctx context.Context) (*tokenResponse, error) {
 	if err := c.account.Validate(); err != nil {
 		return nil, err
 	}
@@ -48,7 +50,7 @@ func (c *Client) fetchToken() (*tokenResponse, error) {
 	}
 
 	var resp tokenResponse
-	status, err := c.post(tokenPath, req, &resp)
+	status, err := c.post(ctx, tokenPath, req, &resp)
 	if err != nil {
 		return nil, err
 	}
