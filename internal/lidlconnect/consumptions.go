@@ -3,8 +3,6 @@ package lidlconnect
 import (
 	"fmt"
 	"time"
-
-	"github.com/avakarev/go-util/timeutil"
 )
 
 // TariffOrOption represents tariff option attributes
@@ -31,7 +29,8 @@ type ConsumptionsForUnit struct {
 // ExpiresIn returns the time left at t until the consumption expires.
 // It is zero once expired, or if the expiration date cannot be parsed.
 func (c ConsumptionsForUnit) ExpiresIn(t time.Time) time.Duration {
-	expiresAt, err := time.ParseInLocation(time.RFC3339, c.ExpirationDate, timeutil.Location)
+	// RFC 3339 timestamps carry their own offset, so no location is needed.
+	expiresAt, err := time.Parse(time.RFC3339, c.ExpirationDate)
 	if err != nil || expiresAt.Before(t) {
 		return 0
 	}
