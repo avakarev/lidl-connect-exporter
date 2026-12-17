@@ -44,6 +44,7 @@ type Recorder struct {
 	consumptionMax      *prometheus.GaugeVec
 	consumptionExpires  *prometheus.GaugeVec
 	lastSuccess         *prometheus.GaugeVec
+	pollInterval        *prometheus.GaugeVec
 
 	// Gauges whose extra labels come from upstream, so their series come and go.
 	tariffs      *seriesGroup
@@ -62,6 +63,8 @@ func NewRecorder(reg prometheus.Registerer) (*Recorder, error) {
 		// Labelled "source", not "job": Prometheus sets its own job label on scrape.
 		lastSuccess: newGauge("last_success_timestamp_seconds",
 			"Unix time of the last successful poll of the data source, 0 if it hasn't succeeded yet", "source"),
+		// Same labels as lastSuccess, so staleness alerts can compare the two series one-to-one.
+		pollInterval: newGauge("poll_interval_seconds", "Interval between polls of the data source in seconds", "source"),
 	}
 	r.tariffs = newSeriesGroup(r.bookedTariff)
 	// MeterConsumptions sets the values in this order.
@@ -75,6 +78,7 @@ func NewRecorder(reg prometheus.Registerer) (*Recorder, error) {
 		r.consumptionMax,
 		r.consumptionExpires,
 		r.lastSuccess,
+		r.pollInterval,
 	} {
 		if err := reg.Register(c); err != nil {
 			return nil, fmt.Errorf("register metric: %w", err)
@@ -113,6 +117,11 @@ func (a *AccountRecorder) InitLastSuccess(source Source) {
 // MeterLastSuccess sets the time of the last successful poll of source.
 func (a *AccountRecorder) MeterLastSuccess(source Source, t time.Time) {
 	a.r.lastSuccess.WithLabelValues(a.name, string(source)).Set(float64(t.UnixNano()) / float64(time.Second))
+}
+
+// MeterPollInterval sets the interval between polls of source.
+func (a *AccountRecorder) MeterPollInterval(source Source, interval time.Duration) {
+	a.r.pollInterval.WithLabelValues(a.name, string(source)).Set(interval.Seconds())
 }
 
 // MeterBalance sets the balance gauge, in euros.

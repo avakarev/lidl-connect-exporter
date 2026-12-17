@@ -53,6 +53,7 @@ func jobs(client *lidlconnect.Client, rec *metrics.AccountRecorder) []job {
 // NewScheduler returns a started scheduler which keeps the metrics of every client's account up to date.
 // Every job runs once immediately, so metrics are populated without waiting for the first interval.
 // Jobs of different accounts run independently: a failing account doesn't affect the others.
+// Each job's interval is exported per account and source.
 // Each successful job updates the last-success time of its account and source; a failed one only logs.
 // The caller is responsible for calling Shutdown on the result, which cancels the requests in flight.
 func NewScheduler(clients []*lidlconnect.Client, recorder *metrics.Recorder) (gocron.Scheduler, error) {
@@ -67,6 +68,7 @@ func NewScheduler(clients []*lidlconnect.Client, recorder *metrics.Recorder) (go
 		logger := log.With().Str("account", account).Logger()
 		for _, j := range jobs(client, rec) {
 			rec.InitLastSuccess(j.source)
+			rec.MeterPollInterval(j.source, j.interval)
 			// gocron passes a context which it cancels on Shutdown.
 			task := gocron.NewTask(func(ctx context.Context) {
 				if err := j.run(ctx); err != nil {

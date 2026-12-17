@@ -45,6 +45,21 @@ lidl_connect_last_success_timestamp_seconds{account="bob",source="balance"} 0
 `), "lidl_connect_last_success_timestamp_seconds"))
 }
 
+func TestMeterPollInterval(t *testing.T) {
+	r, reg := newRecorder(t)
+	r.ForAccount("alice").MeterPollInterval(metrics.SourceConsumptions, 30*time.Minute)
+	r.ForAccount("alice").MeterPollInterval(metrics.SourceTariff, 6*time.Hour)
+	r.ForAccount("bob").MeterPollInterval(metrics.SourceConsumptions, 1500*time.Millisecond)
+
+	require.NoError(t, testutil.GatherAndCompare(reg, strings.NewReader(`
+# HELP lidl_connect_poll_interval_seconds Interval between polls of the data source in seconds
+# TYPE lidl_connect_poll_interval_seconds gauge
+lidl_connect_poll_interval_seconds{account="alice",source="consumptions"} 1800
+lidl_connect_poll_interval_seconds{account="alice",source="tariff"} 21600
+lidl_connect_poll_interval_seconds{account="bob",source="consumptions"} 1.5
+`), "lidl_connect_poll_interval_seconds"))
+}
+
 func TestMeterBalance(t *testing.T) {
 	r, reg := newRecorder(t)
 	r.ForAccount("alice").MeterBalance(&lidlconnect.BalanceInfo{CurrentCustomer: lidlconnect.Customer{Balance: 701}})

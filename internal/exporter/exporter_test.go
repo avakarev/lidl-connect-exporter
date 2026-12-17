@@ -124,6 +124,18 @@ func TestFailingAccountDoesNotAffectOthers(t *testing.T) {
 	require.Len(t, last["alice"], len(sources))
 	require.Len(t, last["bob"], len(sources))
 
+	// Poll intervals are exported for every account and source, whether its polls succeed or not.
+	require.NoError(t, testutil.GatherAndCompare(reg, strings.NewReader(`
+# HELP lidl_connect_poll_interval_seconds Interval between polls of the data source in seconds
+# TYPE lidl_connect_poll_interval_seconds gauge
+lidl_connect_poll_interval_seconds{account="alice",source="balance"} 3600
+lidl_connect_poll_interval_seconds{account="alice",source="consumptions"} 1800
+lidl_connect_poll_interval_seconds{account="alice",source="tariff"} 21600
+lidl_connect_poll_interval_seconds{account="bob",source="balance"} 3600
+lidl_connect_poll_interval_seconds{account="bob",source="consumptions"} 1800
+lidl_connect_poll_interval_seconds{account="bob",source="tariff"} 21600
+`), "lidl_connect_poll_interval_seconds"))
+
 	// alice's data series are all set; bob, whose jobs all failed, has none.
 	require.NoError(t, testutil.GatherAndCompare(reg, strings.NewReader(`
 # HELP lidl_connect_balance The state of the balance
