@@ -2,13 +2,13 @@ package lidlconnect
 
 import "fmt"
 
-// Customer represents customer attributes
+// Customer is the account holder of the SIM.
 type Customer struct {
-	// Balance is in cents
+	// Balance is the prepaid credit in cents.
 	Balance int64 `json:"balance"`
 }
 
-// BalanceInfo represents customer's status
+// BalanceInfo is the result of the balanceInfo query.
 type BalanceInfo struct {
 	CurrentCustomer Customer `json:"currentCustomer"`
 }
@@ -20,7 +20,7 @@ const balanceInfoQuery = `query
 		}
 	}`
 
-// GetBalanceInfo returns current state of the customer's balance
+// GetBalanceInfo returns the customer's current balance.
 func (c *Client) GetBalanceInfo() (*BalanceInfo, error) {
 	data, err := query[BalanceInfo](c, "balanceInfo", balanceInfoQuery)
 	if err != nil {

@@ -1,4 +1,4 @@
-// Package lidlconnect is a client for the (unofficial) LIDL Connect customer API
+// Package lidlconnect is a client for the (unofficial) LIDL Connect customer API.
 package lidlconnect
 
 import (
@@ -11,22 +11,22 @@ import (
 	"github.com/avakarev/go-util/httputil"
 )
 
-// DefaultAPIHost is lidl-connect api host
+// DefaultAPIHost is the host of the production LIDL Connect API.
 const DefaultAPIHost = "api.lidl-connect.de"
 
-// requestTimeout bounds every api call, so a stalled connection cannot block a scheduled job forever
+// requestTimeout bounds every API call, so a stalled connection cannot block a scheduled job forever.
 const requestTimeout = 30 * time.Second
 
-// Client implements api client
+// Client is a LIDL Connect API client for one account. It logs in lazily, on the first 401.
 //
-// It is safe for concurrent use: requests are serialized, which also keeps the load on the upstream api low.
+// It is safe for concurrent use: requests are serialized, which also keeps the load on the upstream API low.
 type Client struct {
 	mu      sync.Mutex // serializes requests and guards base.Header, which is mutated on login
 	base    httputil.Client
 	account *Account
 }
 
-// NewClient returns new client value with given credentials.
+// NewClient returns a client that authenticates as acc against host.
 // An empty host selects DefaultAPIHost.
 func NewClient(acc *Account, host string) *Client {
 	if host == "" {

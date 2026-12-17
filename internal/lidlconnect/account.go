@@ -7,14 +7,16 @@ import (
 
 var errBadAccountFormat = errors.New("bad format: expected name=usr:pwd")
 
-// Account holds account credentials
+// Account holds the login credentials of one SIM.
 type Account struct {
-	Name     string
+	// Name identifies the account; reserved for multi-account support.
+	Name string
+	// Username is the SIM's MSISDN (Rufnummer).
 	Username string
 	Password string // #nosec G117
 }
 
-// Validate checks account validity
+// Validate reports an error if any field is empty.
 func (acc *Account) Validate() error {
 	if acc.Username == "" {
 		return errors.New("username is required but missing")
@@ -28,7 +30,7 @@ func (acc *Account) Validate() error {
 	return nil
 }
 
-// ParseAccount parses an account string of the form name=usr:pwd
+// ParseAccount parses and validates an account string of the form name=usr:pwd.
 func ParseAccount(accStr string) (*Account, error) {
 	name, creds, ok := strings.Cut(accStr, "=")
 	if !ok {

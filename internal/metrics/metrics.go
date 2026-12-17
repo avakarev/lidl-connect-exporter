@@ -1,4 +1,4 @@
-// Package metrics defines the exported prometheus metrics and serves them over HTTP
+// Package metrics defines the exported Prometheus metrics and serves them over HTTP.
 package metrics
 
 import (
@@ -11,13 +11,13 @@ import (
 	"github.com/avakarev/lidl-connect-exporter/internal/lidlconnect"
 )
 
-// namespace prefixes every metric name
+// namespace prefixes every metric name.
 const namespace = "lidl_connect"
 
-// centsPerEuro converts api amounts (cents) to euros
+// centsPerEuro converts API amounts (cents) to euros.
 const centsPerEuro = 100
 
-// Recorder owns the exporter's gauges and records polled api data into them.
+// Recorder owns the exporter's gauges and records polled API data into them.
 // Its methods are safe for concurrent use.
 type Recorder struct {
 	balance             prometheus.Gauge
@@ -28,7 +28,7 @@ type Recorder struct {
 	consumptionExpires  *prometheus.GaugeVec
 }
 
-// NewRecorder creates the gauges and registers them with reg
+// NewRecorder creates the gauges and registers them with reg.
 func NewRecorder(reg prometheus.Registerer) (*Recorder, error) {
 	r := &Recorder{
 		balance: prometheus.NewGauge(prometheus.GaugeOpts{
@@ -61,6 +61,7 @@ func NewRecorder(reg prometheus.Registerer) (*Recorder, error) {
 	return r, nil
 }
 
+// newConsumptionGauge returns a gauge labelled by consumption unit and type.
 func newConsumptionGauge(name, help string) *prometheus.GaugeVec {
 	return prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Namespace: namespace,
@@ -69,14 +70,14 @@ func newConsumptionGauge(name, help string) *prometheus.GaugeVec {
 	}, []string{"unit", "type"})
 }
 
-// MeterBalance records balance metrics
+// MeterBalance sets the balance gauge, in euros.
 func (r *Recorder) MeterBalance(b *lidlconnect.BalanceInfo) {
 	value := float64(b.CurrentCustomer.Balance) / centsPerEuro
 	r.balance.Set(value)
 	log.Debug().Float64("balance", value).Msg("balance metering")
 }
 
-// MeterBookedTariff records booked tariff metrics
+// MeterBookedTariff sets the fee of the booked tariff, in euros, and drops any previous tariff's series.
 func (r *Recorder) MeterBookedTariff(t *lidlconnect.BookedTariff) {
 	value := float64(t.BasicFee) / centsPerEuro
 	// drop series of a previously booked tariff
@@ -85,7 +86,7 @@ func (r *Recorder) MeterBookedTariff(t *lidlconnect.BookedTariff) {
 	log.Debug().Float64("fee", value).Str("name", t.Name).Msg("tariff metering")
 }
 
-// MeterConsumptions records consumptions metrics
+// MeterConsumptions replaces the consumption gauges with the given consumptions.
 func (r *Recorder) MeterConsumptions(consumptions []lidlconnect.ConsumptionsForUnit) {
 	now := time.Now()
 	// drop series of consumptions which are no longer reported
