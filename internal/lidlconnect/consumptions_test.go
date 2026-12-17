@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/avakarev/go-util/timeutil"
 	"github.com/stretchr/testify/require"
 
 	"github.com/avakarev/lidl-connect-exporter/internal/lidlconnect"
@@ -59,11 +58,11 @@ func TestConsumptionsForUnitExpiresIn(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, consumptions, 1)
 
-	before, err := time.ParseInLocation(time.RFC3339, "2022-09-15T01:22:21+02:00", timeutil.Location)
+	before, err := time.Parse(time.RFC3339, "2022-09-15T01:22:21+02:00")
 	require.NoError(t, err)
 	require.Equal(t, 1250931*time.Second, consumptions[0].ExpiresIn(before))
 
-	after, err := time.ParseInLocation(time.RFC3339, "2022-09-29T12:51:13+02:00", timeutil.Location)
+	after, err := time.Parse(time.RFC3339, "2022-09-29T12:51:13+02:00")
 	require.NoError(t, err)
 	require.Equal(t, time.Duration(0), consumptions[0].ExpiresIn(after))
 }
