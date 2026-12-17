@@ -138,7 +138,7 @@ lidl_connect_consumption_max{account="alice",type="DATA",unit="GB"} 7.73
 
 ### Polling
 
-Each account's data sources are polled at start-up and then every 5 min (`consumptions`), 30 min (`balance`) and 1 h (`tariff`).
+Each account's data sources are polled at start-up and then every 30 min (`consumptions`), 1 h (`balance`) and 6 h (`tariff`).
 
 | Name                                         | Type             | Labels            | Description                                                         |
 | -------------------------------------------- | ---------------- | ----------------- | ------------------------------------------------------------------- |
@@ -160,11 +160,14 @@ lidl_connect_last_success_timestamp_seconds{account="bob",source="consumptions"}
 lidl_connect_last_success_timestamp_seconds{account="bob",source="tariff"} 0
 ```
 
-Example alert rule, firing when a source has had no successful poll for two hours (twice the longest interval):
+Example alert rule, firing when a source has had no successful poll for twice its interval:
 
 ```
 - alert: LidlConnectPollingStale
-  expr: time() - lidl_connect_last_success_timestamp_seconds > 2 * 3600
+  expr: |
+    (time() - lidl_connect_last_success_timestamp_seconds{source="consumptions"} > 2 * 1800)
+    or (time() - lidl_connect_last_success_timestamp_seconds{source="balance"} > 2 * 3600)
+    or (time() - lidl_connect_last_success_timestamp_seconds{source="tariff"} > 2 * 6 * 3600)
   for: 5m
 ```
 

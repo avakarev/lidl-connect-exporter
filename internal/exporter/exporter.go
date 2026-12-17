@@ -16,9 +16,9 @@ import (
 
 // Polling intervals per data source.
 const (
-	consumptionsInterval = 5 * time.Minute
-	balanceInterval      = 30 * time.Minute
-	tariffInterval       = time.Hour
+	consumptionsInterval = 30 * time.Minute
+	balanceInterval      = time.Hour
+	tariffInterval       = 6 * time.Hour
 )
 
 // job polls one data source of one account.
