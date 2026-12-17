@@ -1,4 +1,4 @@
-// Package exporter polls the lidl-connect api on a schedule and records the results as metrics
+// Package exporter polls the LIDL Connect API on a schedule and records the results as metrics.
 package exporter
 
 import (
@@ -14,14 +14,14 @@ import (
 	"github.com/avakarev/lidl-connect-exporter/internal/metrics"
 )
 
-// Polling intervals per data source
+// Polling intervals per data source.
 const (
 	consumptionsInterval = 5 * time.Minute
 	balanceInterval      = 30 * time.Minute
 	tariffInterval       = time.Hour
 )
 
-// job is a named unit of polling work
+// job is a named unit of polling work.
 type job struct {
 	name     string
 	interval time.Duration
@@ -41,6 +41,7 @@ func poll[T any](fetch func() (T, error), record func(T)) func() error {
 	}
 }
 
+// jobs pairs each client query with the Recorder method that records its result.
 func jobs(client *lidlconnect.Client, recorder *metrics.Recorder) []job {
 	return []job{
 		{"consumptions", consumptionsInterval, poll(client.GetConsumptions, recorder.MeterConsumptions)},

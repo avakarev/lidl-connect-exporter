@@ -9,7 +9,7 @@ import (
 
 const tokenPath = "/api/token"
 
-// tokenRequest represents client credentials sent to the token endpoint
+// tokenRequest is the body of an OAuth2 password grant request to the token endpoint.
 type tokenRequest struct {
 	ClientID     string `json:"client_id"`
 	ClientSecret string `json:"client_secret"` // #nosec G117
@@ -18,7 +18,7 @@ type tokenRequest struct {
 	Username     string `json:"username"`
 }
 
-// tokenResponse represents api auth token response
+// tokenResponse is the part of the token endpoint response the client uses.
 type tokenResponse struct {
 	AccessToken string `json:"access_token"` // #nosec G117
 }
@@ -34,7 +34,7 @@ func (c *Client) login() error {
 	return nil
 }
 
-// fetchToken requests an access token for the client's account (OAuth2 password grant)
+// fetchToken requests an access token for the client's account (OAuth2 password grant).
 func (c *Client) fetchToken() (*tokenResponse, error) {
 	if err := c.account.Validate(); err != nil {
 		return nil, err

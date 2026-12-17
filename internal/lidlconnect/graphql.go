@@ -25,7 +25,7 @@ type graphqlResponse[T any] struct {
 	Errors []graphqlError `json:"errors"`
 }
 
-// graphqlError is an entry of the errors field of a GraphQL response
+// graphqlError is an entry of the errors field of a GraphQL response.
 type graphqlError struct {
 	Message string `json:"message"`
 }

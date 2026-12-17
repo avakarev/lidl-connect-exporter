@@ -2,16 +2,16 @@ package lidlconnect
 
 import "fmt"
 
-// BookedTariff represents tariff attributes
+// BookedTariff is the tariff currently booked on the SIM.
 type BookedTariff struct {
 	TariffID string `json:"tariffId"`
 	Name     string `json:"name"`
-	// BasicFee is in cents
+	// BasicFee is the recurring tariff fee in cents.
 	BasicFee   int64 `json:"basicFee"`
 	Cancelable bool  `json:"cancelable"`
 }
 
-// tariffsData is the data field of the bookedTariff query response
+// tariffsData is the data field of the bookedTariff query response.
 type tariffsData struct {
 	Tariffs struct {
 		BookedTariff BookedTariff `json:"bookedTariff"`
@@ -30,7 +30,7 @@ const bookedTariffQuery = `query
 		}
 	}`
 
-// GetBookedTariff returns booked tariff
+// GetBookedTariff returns the currently booked tariff.
 func (c *Client) GetBookedTariff() (*BookedTariff, error) {
 	// Sent without an operation name, unlike the other queries; kept as is to not change what the API receives.
 	data, err := query[tariffsData](c, "", bookedTariffQuery)

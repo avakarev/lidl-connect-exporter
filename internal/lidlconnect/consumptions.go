@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// TariffOrOption represents tariff option attributes
+// TariffOrOption is a tariff or a booked option that contributes to a consumption.
 type TariffOrOption struct {
 	ID           string                `json:"id"`
 	Name         string                `json:"name"`
@@ -13,7 +13,7 @@ type TariffOrOption struct {
 	Consumptions []ConsumptionsForUnit `json:"consumptions"`
 }
 
-// ConsumptionsForUnit represents consumptions attributes
+// ConsumptionsForUnit is the usage of one consumption type (e.g. DATA) in one unit (e.g. GB).
 type ConsumptionsForUnit struct {
 	Consumed        float64          `json:"consumed"`
 	Unit            string           `json:"unit"`
@@ -37,7 +37,7 @@ func (c ConsumptionsForUnit) ExpiresIn(t time.Time) time.Duration {
 	return expiresAt.Sub(t)
 }
 
-// consumptionsData is the data field of the consumptions query response
+// consumptionsData is the data field of the consumptions query response.
 type consumptionsData struct {
 	Consumptions struct {
 		ConsumptionsForUnit []ConsumptionsForUnit `json:"consumptionsForUnit"`
@@ -75,7 +75,7 @@ const consumptionsQuery = `query
 		}
 	}`
 
-// GetConsumptions returns current consumptions
+// GetConsumptions returns the current consumptions, one entry per type and unit.
 func (c *Client) GetConsumptions() ([]ConsumptionsForUnit, error) {
 	data, err := query[consumptionsData](c, "consumptions", consumptionsQuery)
 	if err != nil {
