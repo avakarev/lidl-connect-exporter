@@ -9,7 +9,7 @@ import (
 )
 
 func TestGetBalanceInfo(t *testing.T) {
-	balance, err := newMockedClient(t, "balance_info.json").GetBalanceInfo()
+	balance, err := newMockedClient(t, "balance_info.json").GetBalanceInfo(t.Context())
 	require.NoError(t, err)
 
 	require.Equal(t, &lidlconnect.BalanceInfo{

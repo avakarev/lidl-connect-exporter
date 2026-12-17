@@ -1,6 +1,7 @@
 package lidlconnect
 
 import (
+	"context"
 	"fmt"
 	"time"
 )
@@ -76,8 +77,8 @@ const consumptionsQuery = `query
 	}`
 
 // GetConsumptions returns the current consumptions, one entry per type and unit.
-func (c *Client) GetConsumptions() ([]ConsumptionsForUnit, error) {
-	data, err := query[consumptionsData](c, "consumptions", consumptionsQuery)
+func (c *Client) GetConsumptions(ctx context.Context) ([]ConsumptionsForUnit, error) {
+	data, err := query[consumptionsData](ctx, c, "consumptions", consumptionsQuery)
 	if err != nil {
 		return nil, fmt.Errorf("get consumptions: %w", err)
 	}

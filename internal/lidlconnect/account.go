@@ -1,22 +1,18 @@
 package lidlconnect
 
-import (
-	"errors"
-	"strings"
-)
-
-var errBadAccountFormat = errors.New("bad format: expected name=usr:pwd")
+import "errors"
 
 // Account holds the login credentials of one SIM.
 type Account struct {
-	// Name identifies the account; reserved for multi-account support.
+	// Name identifies the account. It is exported as the account label, so it must not hold credentials.
+	// The client doesn't use it to log in; internal/config validates it.
 	Name string
 	// Username is the SIM's MSISDN (Rufnummer).
 	Username string
 	Password string // #nosec G117
 }
 
-// Validate reports an error if any field is empty.
+// Validate reports an error if a credential needed to log in is missing.
 func (acc *Account) Validate() error {
 	if acc.Username == "" {
 		return errors.New("username is required but missing")
@@ -24,32 +20,5 @@ func (acc *Account) Validate() error {
 	if acc.Password == "" {
 		return errors.New("password is required but missing")
 	}
-	if acc.Name == "" {
-		return errors.New("name is required but missing")
-	}
 	return nil
-}
-
-// ParseAccount parses and validates an account string of the form name=usr:pwd.
-func ParseAccount(accStr string) (*Account, error) {
-	name, creds, ok := strings.Cut(accStr, "=")
-	if !ok {
-		return nil, errBadAccountFormat
-	}
-
-	usr, pwd, ok := strings.Cut(creds, ":")
-	if !ok {
-		return nil, errBadAccountFormat
-	}
-
-	acc := &Account{
-		Name:     name,
-		Username: usr,
-		Password: pwd,
-	}
-
-	if err := acc.Validate(); err != nil {
-		return nil, err
-	}
-	return acc, nil
 }
