@@ -143,8 +143,9 @@ Each account's data sources are polled at start-up and then every 30 min (`consu
 | Name                                         | Type             | Labels            | Description                                                         |
 | -------------------------------------------- | ---------------- | ----------------- | ------------------------------------------------------------------- |
 | lidl_connect_last_success_timestamp_seconds  | gauge            | [account, source] | Unix time of the last successful poll, 0 if it hasn't succeeded yet |
+| lidl_connect_poll_interval_seconds           | gauge            | [account, source] | Interval between polls of the data source in seconds                |
 
-Every account exports one series per source from start-up on, so an account that never succeeds shows up as `0` instead of missing.
+Every account exports one series per source of each metric from start-up on, so an account that never succeeds shows up as `0` instead of missing.
 The label is `source`, not `job`, because Prometheus sets its own `job` label.
 
 Example:
@@ -158,16 +159,22 @@ lidl_connect_last_success_timestamp_seconds{account="alice",source="tariff"} 1.7
 lidl_connect_last_success_timestamp_seconds{account="bob",source="balance"} 0
 lidl_connect_last_success_timestamp_seconds{account="bob",source="consumptions"} 0
 lidl_connect_last_success_timestamp_seconds{account="bob",source="tariff"} 0
+# HELP lidl_connect_poll_interval_seconds Interval between polls of the data source in seconds
+# TYPE lidl_connect_poll_interval_seconds gauge
+lidl_connect_poll_interval_seconds{account="alice",source="balance"} 3600
+lidl_connect_poll_interval_seconds{account="alice",source="consumptions"} 1800
+lidl_connect_poll_interval_seconds{account="alice",source="tariff"} 21600
+lidl_connect_poll_interval_seconds{account="bob",source="balance"} 3600
+lidl_connect_poll_interval_seconds{account="bob",source="consumptions"} 1800
+lidl_connect_poll_interval_seconds{account="bob",source="tariff"} 21600
 ```
 
-Example alert rule, firing when a source has had no successful poll for twice its interval:
+Example alert rule, firing when a source has had no successful poll for twice its interval.
+Both metrics have the same labels, so the series match one-to-one:
 
 ```
 - alert: LidlConnectPollingStale
-  expr: |
-    (time() - lidl_connect_last_success_timestamp_seconds{source="consumptions"} > 2 * 1800)
-    or (time() - lidl_connect_last_success_timestamp_seconds{source="balance"} > 2 * 3600)
-    or (time() - lidl_connect_last_success_timestamp_seconds{source="tariff"} > 2 * 6 * 3600)
+  expr: time() - lidl_connect_last_success_timestamp_seconds > 2 * lidl_connect_poll_interval_seconds
   for: 5m
 ```
 
