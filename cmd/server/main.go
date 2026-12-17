@@ -1,4 +1,4 @@
-// Command server starts server, monitors balance / consumption status, and exposes these data as metrics
+// Command server polls the LIDL Connect API on a schedule and exposes the results as Prometheus metrics.
 package main
 
 import (
@@ -26,6 +26,14 @@ func main() {
 	zerologutil.MustInit()
 	log.Info().Str("ref", buildmeta.Ref).Str("commit", buildmeta.Commit).Msg("build meta")
 
+	// log.Fatal exits without running deferred calls, so all cleanup lives in run.
+	if err := run(); err != nil {
+		log.Fatal().Err(err).Send()
+	}
+}
+
+// run reads the configuration, starts polling and serves metrics until SIGINT/SIGTERM.
+func run() error {
 	client := lidlconnect.NewClient(&lidlconnect.Account{
 		Username: envutil.MustStr("LIDL_CONNECT_USERNAME"),
 		Password: envutil.MustStr("LIDL_CONNECT_PASSWORD"),
@@ -40,18 +48,17 @@ func main() {
 	// The default registerer is what metrics.Serve exposes, next to the Go runtime and process metrics.
 	recorder, err := metrics.NewRecorder(prometheus.DefaultRegisterer)
 	if err != nil {
-		log.Fatal().Err(err).Send()
+		return err
 	}
 	scheduler, err := exporter.NewScheduler(client, recorder)
 	if err != nil {
-		log.Fatal().Err(err).Send()
+		return err
 	}
+	defer func() {
+		if err := scheduler.Shutdown(); err != nil {
+			log.Error().Err(err).Msg("scheduler shutdown")
+		}
+	}()
 
-	serveErr := metrics.Serve(ctx, addr, path)
-	if err := scheduler.Shutdown(); err != nil {
-		log.Error().Err(err).Msg("scheduler shutdown")
-	}
-	if serveErr != nil {
-		log.Fatal().Err(serveErr).Send()
-	}
+	return metrics.Serve(ctx, addr, path)
 }
