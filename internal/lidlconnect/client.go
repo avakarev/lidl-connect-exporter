@@ -60,7 +60,7 @@ func (c *Client) post(ctx context.Context, path string, payload, destPtr any) (i
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, bytes.NewReader(body))
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("new %s request: %w", path, err)
 	}
 	req.Header = c.header.Clone()
 

@@ -50,6 +50,19 @@ func TestLoginFailure(t *testing.T) {
 	require.EqualError(t, err, "get balance info: login: fetch token: expected 200 http response status code, but got 400")
 }
 
+func TestLoginWithoutAccessToken(t *testing.T) {
+	activateHTTPMock(t)
+	httpmock.RegisterResponder(http.MethodPost, graphqlURL,
+		httpmock.NewStringResponder(http.StatusUnauthorized, ""))
+	httpmock.RegisterResponder(http.MethodPost, tokenURL,
+		httpmock.NewStringResponder(http.StatusOK, `{}`))
+
+	_, err := newTestClient().GetBalanceInfo(t.Context())
+	require.EqualError(t, err, "get balance info: login: fetch token: response has no access token")
+	// The query isn't retried with an empty token.
+	require.Equal(t, 1, httpmock.GetCallCountInfo()["POST "+graphqlURL])
+}
+
 func TestCancelledContext(t *testing.T) {
 	// The API never answers: only cancelling the context ends the request.
 	activateHTTPMock(t)

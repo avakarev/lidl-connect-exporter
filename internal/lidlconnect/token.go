@@ -2,6 +2,7 @@ package lidlconnect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -56,6 +57,10 @@ func (c *Client) fetchToken(ctx context.Context) (*tokenResponse, error) {
 	}
 	if err := httputil.ExpectStatus(http.StatusOK, status); err != nil {
 		return nil, fmt.Errorf("fetch token: %w", err)
+	}
+	// Without this check, the retry would be sent with "Bearer " and fail with a misleading 401.
+	if resp.AccessToken == "" {
+		return nil, errors.New("fetch token: response has no access token")
 	}
 	return &resp, nil
 }
