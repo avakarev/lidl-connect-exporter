@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"time"
 
@@ -86,16 +87,20 @@ func Serve(ctx context.Context, addr string, opts Options) error {
 	if err != nil {
 		return err
 	}
+	// Listening up front makes a busy port fail here, before the server is reported as serving.
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("http server: %w", err) // the error names the address
+	}
 	server := &http.Server{
-		Addr:         addr,
 		Handler:      handler,
 		ReadTimeout:  readTimeout,
 		WriteTimeout: writeTimeout,
 	}
 
 	errCh := make(chan error, 1)
-	go func() { errCh <- server.ListenAndServe() }()
-	log.Info().Str("addr", addr).Str("mode", string(opts.Mode)).Msg("start serving http")
+	go func() { errCh <- server.Serve(ln) }()
+	log.Info().Str("addr", ln.Addr().String()).Str("mode", string(opts.Mode)).Msg("start serving http")
 
 	select {
 	case err := <-errCh:
