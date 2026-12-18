@@ -38,7 +38,7 @@ ci: lint test
 
 build:
 	@echo ">> Building ./bin/server..."
-	@CGO_ENABLED=0 go build -ldflags '${LDFLAGS}' -o ./bin/server ./cmd/server
+	@CGO_ENABLED=0 go build -trimpath -ldflags '${LDFLAGS}' -o ./bin/server ./cmd/server
 .PHONY: build
 
 dev: build
