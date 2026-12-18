@@ -152,8 +152,10 @@ func pageTime(t time.Time) string {
 	return t.Local().Format(pageTimeFormat)
 }
 
+const centsPerEuro = 100
+
 func euros(cents int64) string {
-	return fmt.Sprintf("%.2f €", float64(cents)/100)
+	return fmt.Sprintf("%.2f €", float64(cents)/centsPerEuro)
 }
 
 // number formats v without exponent or trailing zeros.

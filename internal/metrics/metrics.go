@@ -24,8 +24,9 @@ const centsPerEuro = 100
 // consumptionLabels follow the account label on every consumption gauge.
 var consumptionLabels = []string{"unit", "type"}
 
-// Source is a polled data source of an account. It is exported as the source label
-// of lidl_connect_last_success_timestamp_seconds, so its values are part of the metrics API.
+// Source is a polled data source of an account. It is exported as the source label of
+// lidl_connect_last_success_timestamp_seconds and lidl_connect_poll_interval_seconds,
+// so its values are part of the metrics API.
 type Source string
 
 // The data sources the exporter polls.
@@ -173,21 +174,6 @@ func (a *AccountRecorder) MeterBookedTariff(t *lidlconnect.BookedTariff) {
 // MeterConsumptions replaces the consumption gauges with the given consumptions,
 // dropping the series of consumptions which are no longer reported.
 func (a *AccountRecorder) MeterConsumptions(consumptions []lidlconnect.ConsumptionsForUnit) {
-	// Non-nil even when empty: a successful poll without consumptions is data, unlike no poll yet.
-	status := make([]Consumption, 0, len(consumptions))
-	for _, c := range consumptions {
-		expiresAt, _ := c.ExpiresAt() // zero if unparsable
-		status = append(status, Consumption{
-			Type:      c.Type,
-			Unit:      c.FormattedUnit,
-			Consumed:  c.Consumed,
-			Left:      c.Left,
-			Max:       c.Max,
-			ExpiresAt: expiresAt,
-		})
-	}
-	a.updateStatus(func(s *AccountStatus) { s.Consumptions.Data = &status })
-
 	now := time.Now()
 	a.r.consumptions.update(a.name, func(set setSeries) {
 		for _, c := range consumptions {
@@ -205,4 +191,19 @@ func (a *AccountRecorder) MeterConsumptions(consumptions []lidlconnect.Consumpti
 				Msg("consumptions metering")
 		}
 	})
+
+	// Non-nil even when empty: a successful poll without consumptions is data, unlike no poll yet.
+	status := make([]Consumption, 0, len(consumptions))
+	for _, c := range consumptions {
+		expiresAt, _ := c.ExpiresAt() // zero if unparsable
+		status = append(status, Consumption{
+			Type:      c.Type,
+			Unit:      c.FormattedUnit,
+			Consumed:  c.Consumed,
+			Left:      c.Left,
+			Max:       c.Max,
+			ExpiresAt: expiresAt,
+		})
+	}
+	a.updateStatus(func(s *AccountStatus) { s.Consumptions.Data = &status })
 }
