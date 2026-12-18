@@ -1,5 +1,6 @@
-// Command cli fetches balance, booked tariff and consumptions of every configured account once
-// and logs the API responses. It is a developer tool and is not shipped in the image.
+// Command status checks the current status of every configured account: it fetches balance,
+// booked tariff and consumptions live from the LIDL Connect API once and prints the results.
+// It exits non-zero if any account fails. It is a developer tool and is not shipped in the image.
 package main
 
 import (

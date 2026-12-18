@@ -45,5 +45,7 @@ dev: build
 	@./bin/server
 .PHONY: dev
 
-cli:
-	go run ./cmd/cli
+# Fetches every account's data live once and prints it; loads credentials from .env.
+status:
+	@go run ./cmd/status
+.PHONY: status
