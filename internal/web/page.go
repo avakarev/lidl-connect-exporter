@@ -96,25 +96,25 @@ func newPageData(mode Mode, accounts []metrics.AccountStatus, now time.Time) pag
 				consumptions = []string{"none"}
 			}
 		}
-		// Named like the status JSON's fields.
+		// Named like the source label of the metrics and the status JSON's fields.
 		data.Accounts = append(data.Accounts, pageAccount{
 			Name: a.Name,
 			Sources: []pageSource{
-				newPageSource("balance", balance, a.Balance.Refresh),
-				newPageSource("tariff", tariff, a.Tariff.Refresh),
-				newPageSource("consumptions", consumptions, a.Consumptions.Refresh),
+				newPageSource(metrics.SourceBalance, balance, a.Balance.Refresh),
+				newPageSource(metrics.SourceTariff, tariff, a.Tariff.Refresh),
+				newPageSource(metrics.SourceConsumptions, consumptions, a.Consumptions.Refresh),
 			},
 		})
 	}
 	return data
 }
 
-func newPageSource(name string, value []string, r metrics.Refresh) pageSource {
+func newPageSource(source metrics.Source, value []string, r metrics.Refresh) pageSource {
 	if value == nil {
 		value = []string{"no data"}
 	}
 	return pageSource{
-		Name:        name,
+		Name:        string(source),
 		Value:       value,
 		State:       state(r),
 		LastSuccess: pageTime(r.LastSuccess),
