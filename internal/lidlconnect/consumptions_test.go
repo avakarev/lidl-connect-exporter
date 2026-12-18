@@ -66,3 +66,16 @@ func TestConsumptionsForUnitExpiresIn(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, time.Duration(0), consumptions[0].ExpiresIn(after))
 }
+
+func TestConsumptionsForUnitExpiresAt(t *testing.T) {
+	want, err := time.Parse(time.RFC3339, "2022-09-29T12:51:12+02:00")
+	require.NoError(t, err)
+
+	expiresAt, ok := lidlconnect.ConsumptionsForUnit{ExpirationDate: "2022-09-29T12:51:12+02:00"}.ExpiresAt()
+	require.True(t, ok)
+	require.True(t, want.Equal(expiresAt), "got %s", expiresAt)
+
+	expiresAt, ok = lidlconnect.ConsumptionsForUnit{ExpirationDate: "not a date"}.ExpiresAt()
+	require.False(t, ok)
+	require.True(t, expiresAt.IsZero())
+}

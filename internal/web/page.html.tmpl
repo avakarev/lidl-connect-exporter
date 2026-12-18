@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LIDL Connect exporter</title>
+</head>
+<body>
+<h1>LIDL Connect exporter</h1>
+<p>Generated at {{.GeneratedAt}} in {{.Mode}} mode.</p>
+<p><a href="/api/v1/status">Status as JSON</a>{{if .MetricsEnabled}} | <a href="/metrics">Metrics</a>{{end}}</p>
+{{range .Accounts}}
+<h2>{{.Name}}</h2>
+<table>
+<thead>
+<tr><th scope="col">Source</th><th scope="col">Value</th><th scope="col">State</th><th scope="col">Last success</th><th scope="col">Last failure</th><th scope="col">Interval</th></tr>
+</thead>
+<tbody>
+{{range .Sources}}<tr><th scope="row">{{.Name}}</th><td>{{range $i, $line := .Value}}{{if $i}}<br>{{end}}{{$line}}{{end}}</td><td>{{.State}}</td><td>{{.LastSuccess}}</td><td>{{.LastFailure}}</td><td>{{.Interval}}</td></tr>
+{{end}}</tbody>
+</table>
+{{end}}
+</body>
+</html>

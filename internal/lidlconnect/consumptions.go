@@ -27,12 +27,21 @@ type ConsumptionsForUnit struct {
 	TariffOrOptions []TariffOrOption `json:"tariffOrOptions"`
 }
 
+// ExpiresAt returns the time the consumption expires, or false if the expiration date cannot be parsed.
+func (c ConsumptionsForUnit) ExpiresAt() (time.Time, bool) {
+	// RFC 3339 timestamps carry their own offset, so no location is needed.
+	expiresAt, err := time.Parse(time.RFC3339, c.ExpirationDate)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return expiresAt, true
+}
+
 // ExpiresIn returns the time left at t until the consumption expires.
 // It is zero once expired, or if the expiration date cannot be parsed.
 func (c ConsumptionsForUnit) ExpiresIn(t time.Time) time.Duration {
-	// RFC 3339 timestamps carry their own offset, so no location is needed.
-	expiresAt, err := time.Parse(time.RFC3339, c.ExpirationDate)
-	if err != nil || expiresAt.Before(t) {
+	expiresAt, ok := c.ExpiresAt()
+	if !ok || expiresAt.Before(t) {
 		return 0
 	}
 	return expiresAt.Sub(t)

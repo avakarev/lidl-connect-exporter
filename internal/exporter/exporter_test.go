@@ -124,6 +124,21 @@ func TestFailingAccountDoesNotAffectOthers(t *testing.T) {
 	require.Len(t, last["alice"], len(sources))
 	require.Len(t, last["bob"], len(sources))
 
+	// The status records bob's failures and none for alice.
+	for _, account := range recorder.Status() {
+		for source, refresh := range map[string]metrics.Refresh{
+			"balance":      account.Balance.Refresh,
+			"tariff":       account.Tariff.Refresh,
+			"consumptions": account.Consumptions.Refresh,
+		} {
+			if account.Name == "bob" {
+				require.False(t, refresh.LastFailure.IsZero(), "bob %s", source)
+			} else {
+				require.True(t, refresh.LastFailure.IsZero(), "alice %s", source)
+			}
+		}
+	}
+
 	// Poll intervals are exported for every account and source, whether its polls succeed or not.
 	require.NoError(t, testutil.GatherAndCompare(reg, strings.NewReader(`
 # HELP lidl_connect_poll_interval_seconds Interval between polls of the data source in seconds
@@ -185,4 +200,13 @@ func TestShutdownCancelsRequestsInFlight(t *testing.T) {
 	start := time.Now()
 	require.NoError(t, scheduler.Shutdown())
 	require.Less(t, time.Since(start), 5*time.Second)
+
+	// A cancelled poll is no failure.
+	for _, r := range []metrics.Refresh{
+		recorder.Status()[0].Balance.Refresh,
+		recorder.Status()[0].Tariff.Refresh,
+		recorder.Status()[0].Consumptions.Refresh,
+	} {
+		require.True(t, r.LastFailure.IsZero())
+	}
 }
